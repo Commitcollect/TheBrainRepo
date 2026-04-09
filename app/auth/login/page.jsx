@@ -1,0 +1,258 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { signInWithEmail, signInWithGoogle } from "@/lib/auth";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleEmailLogin(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    const { error } = await signInWithEmail(email, password);
+    if (error) {
+      setError(error.message);
+      setLoading(false);
+    } else {
+      router.push("/dashboard");
+      router.refresh();
+    }
+  }
+
+  async function handleGoogleLogin() {
+    setGoogleLoading(true);
+    const { error } = await signInWithGoogle();
+    if (error) {
+      setError(error.message);
+      setGoogleLoading(false);
+    }
+    // Google redirects automatically — no need to push
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-logo">
+          <div className="logo-mark">LB</div>
+          <span className="logo-text">LearnBridge</span>
+        </div>
+
+        <h1 className="auth-title">Welcome back</h1>
+        <p className="auth-sub">Sign in to your account</p>
+
+        {error && <div className="auth-error">{error}</div>}
+
+        <button
+          className="google-btn"
+          onClick={handleGoogleLogin}
+          disabled={googleLoading}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18">
+            <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
+            <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
+            <path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.348 2.827.957 4.042l3.007-2.332z"/>
+            <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+          </svg>
+          {googleLoading ? "Redirecting..." : "Continue with Google"}
+        </button>
+
+        <div className="divider"><span>or</span></div>
+
+        <form onSubmit={handleEmailLogin} className="auth-form">
+          <div className="field">
+            <label className="field-label">Email</label>
+            <input
+              type="email"
+              className="field-input"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label className="field-label">Password</label>
+            <input
+              type="password"
+              className="field-input"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+          <button type="submit" className="submit-btn" disabled={loading}>
+            {loading ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+
+        <p className="auth-switch">
+          Don&apos;t have an account?{" "}
+          <Link href="/auth/signup" className="auth-link">Sign up</Link>
+        </p>
+      </div>
+
+      <style jsx>{`
+        .auth-page {
+          min-height: 100vh;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 2rem;
+          background: var(--bg);
+        }
+        .auth-card {
+          background: var(--card-bg);
+          border: 1px solid var(--border);
+          border-radius: 20px;
+          padding: 2.5rem;
+          width: 100%;
+          max-width: 420px;
+        }
+        .auth-logo {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 2rem;
+        }
+        .logo-mark {
+          width: 32px;
+          height: 32px;
+          background: #1B4FD8;
+          color: white;
+          border-radius: 8px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+          font-weight: 700;
+        }
+        .logo-text {
+          font-family: var(--font-display);
+          font-size: 1.1rem;
+          font-weight: 700;
+          color: var(--text-primary);
+        }
+        .auth-title {
+          font-family: var(--font-display);
+          font-size: 1.7rem;
+          font-weight: 700;
+          color: var(--text-primary);
+          letter-spacing: -0.03em;
+          margin: 0 0 0.25rem;
+        }
+        .auth-sub {
+          font-size: 0.9rem;
+          color: var(--text-secondary);
+          margin: 0 0 1.75rem;
+        }
+        .auth-error {
+          background: #FEF2F2;
+          border: 1px solid #FECACA;
+          color: #DC2626;
+          font-size: 0.85rem;
+          padding: 0.75rem 1rem;
+          border-radius: 10px;
+          margin-bottom: 1.25rem;
+        }
+        .google-btn {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          padding: 0.75rem;
+          background: var(--card-bg);
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          cursor: pointer;
+          transition: background 0.15s;
+          font-family: inherit;
+        }
+        .google-btn:hover { background: var(--tag-bg); }
+        .google-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .divider {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin: 1.25rem 0;
+          color: var(--muted);
+          font-size: 0.8rem;
+        }
+        .divider::before,
+        .divider::after {
+          content: "";
+          flex: 1;
+          height: 1px;
+          background: var(--border);
+        }
+        .auth-form {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+        .field {
+          display: flex;
+          flex-direction: column;
+          gap: 0.4rem;
+        }
+        .field-label {
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          letter-spacing: 0.02em;
+        }
+        .field-input {
+          padding: 0.7rem 0.9rem;
+          background: var(--bg);
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          font-size: 0.9rem;
+          color: var(--text-primary);
+          outline: none;
+          font-family: inherit;
+          transition: border-color 0.15s;
+        }
+        .field-input:focus { border-color: #1B4FD8; }
+        .submit-btn {
+          width: 100%;
+          padding: 0.8rem;
+          background: #1B4FD8;
+          color: white;
+          border: none;
+          border-radius: 10px;
+          font-size: 0.95rem;
+          font-weight: 700;
+          cursor: pointer;
+          font-family: inherit;
+          transition: opacity 0.15s;
+          margin-top: 0.25rem;
+        }
+        .submit-btn:hover { opacity: 0.88; }
+        .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .auth-switch {
+          text-align: center;
+          font-size: 0.85rem;
+          color: var(--text-secondary);
+          margin: 1.25rem 0 0;
+        }
+        .auth-link {
+          color: #1B4FD8;
+          font-weight: 600;
+          text-decoration: none;
+        }
+        .auth-link:hover { text-decoration: underline; }
+      `}</style>
+    </div>
+  );
+}

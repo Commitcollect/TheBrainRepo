@@ -1,0 +1,103 @@
+"use client";
+import Link from "next/link";
+
+export default function ServiceCard({ service }) {
+  const { slug, title, tagline, icon, color, description } = service;
+
+  return (
+    <Link href={`/${slug}`} className="service-card">
+      <div className="card-inner">
+        <div className="card-icon" style={{ background: color + "1a", color }}>
+          {icon}
+        </div>
+        <div className="card-body">
+          <h3 className="card-title">{title}</h3>
+          <p className="card-tagline">{tagline}</p>
+          <p className="card-desc">{description}</p>
+        </div>
+        <div className="card-arrow" style={{ color }}>
+          →
+        </div>
+      </div>
+
+      <style jsx>{`
+        .service-card {
+          display: block;
+          text-decoration: none;
+          background: var(--card-bg);
+          border: 1px solid var(--border);
+          border-radius: 16px;
+          padding: 1.5rem;
+          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+          cursor: pointer;
+          position: relative;
+          overflow: hidden;
+        }
+        .service-card::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(135deg, ${color}08 0%, transparent 60%);
+          opacity: 0;
+          transition: opacity 0.3s;
+        }
+        .service-card:hover::before { opacity: 1; }
+        .service-card:hover {
+          transform: translateY(-3px);
+          box-shadow: 0 12px 32px ${color}20;
+          border-color: ${color}55;
+        }
+        .card-inner {
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
+          height: 100%;
+          position: relative;
+        }
+        .card-icon {
+          width: 2.8rem;
+          height: 2.8rem;
+          border-radius: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.4rem;
+        }
+        .card-body {
+          flex: 1;
+        }
+        .card-title {
+          font-family: var(--font-display);
+          font-size: 1.15rem;
+          font-weight: 700;
+          color: var(--text-primary);
+          margin: 0 0 0.2rem;
+          letter-spacing: -0.02em;
+        }
+        .card-tagline {
+          font-size: 0.78rem;
+          font-weight: 600;
+          color: ${color};
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+          margin: 0 0 0.6rem;
+        }
+        .card-desc {
+          font-size: 0.875rem;
+          color: var(--text-secondary);
+          line-height: 1.55;
+          margin: 0;
+        }
+        .card-arrow {
+          font-size: 1.2rem;
+          font-weight: 700;
+          align-self: flex-end;
+          transition: transform 0.2s;
+        }
+        .service-card:hover .card-arrow {
+          transform: translateX(4px);
+        }
+      `}</style>
+    </Link>
+  );
+}
