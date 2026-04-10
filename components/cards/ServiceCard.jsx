@@ -25,10 +25,11 @@ export default function ServiceCard({ service }) {
           display: block;
           text-decoration: none;
           background: var(--card-bg);
-          border: 1px solid var(--border);
-          border-radius: 16px;
+          border: 1px solid color-mix(in srgb, ${color} 24%, var(--border));
+          border-radius: 14px;
           padding: 1.5rem;
-          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+          box-shadow: 0 10px 26px ${color}14;
+          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
           cursor: pointer;
           position: relative;
           overflow: hidden;
@@ -44,8 +45,9 @@ export default function ServiceCard({ service }) {
         .service-card:hover::before { opacity: 1; }
         .service-card:hover {
           transform: translateY(-3px);
-          box-shadow: 0 12px 32px ${color}20;
+          box-shadow: 0 16px 34px ${color}26;
           border-color: ${color}55;
+          background: linear-gradient(180deg, #fff 0%, ${color}05 100%);
         }
         .card-inner {
           display: flex;
