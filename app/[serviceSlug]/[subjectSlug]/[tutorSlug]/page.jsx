@@ -127,8 +127,24 @@ export default function TutorProfilePage() {
           <TimeSlotPicker
             availability={tutor.availability}
             tutorName={tutor.name}
-            onBook={({ date, time }) => {
-              console.log("Booked:", { date, time, tutorId: tutor.id });
+            onBook={async ({ date, time }) => {
+              const response = await fetch("/api/bookings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  tutorSlug: tutor.slug,
+                  subjectSlug: subject.slug,
+                  level,
+                  date,
+                  time,
+                  tokensSpent: tutor.hourlyTokens,
+                }),
+              });
+              const payload = await response.json().catch(() => ({}));
+              if (!response.ok || !payload?.ok) {
+                return { ok: false, error: payload?.error ?? "Booking failed." };
+              }
+              return { ok: true, bookingId: payload.bookingId };
             }}
           />
 

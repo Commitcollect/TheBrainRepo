@@ -22,13 +22,23 @@ export default function TimeSlotPicker({ availability, tutorName, onBook }) {
   const [selectedDate, setSelectedDate] = useState(dates[0] ?? null);
   const [selectedTime, setSelectedTime] = useState(null);
   const [booked, setBooked] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
+  const [bookingError, setBookingError] = useState("");
 
   const slots = selectedDate ? (availability[selectedDate] ?? []) : [];
 
-  function handleBook() {
+  async function handleBook() {
     if (!selectedDate || !selectedTime) return;
-    setBooked(true);
-    onBook?.({ date: selectedDate, time: selectedTime });
+    setBookingError("");
+    setIsBooking(true);
+    const result = await onBook?.({ date: selectedDate, time: selectedTime });
+    setIsBooking(false);
+
+    if (result?.ok) {
+      setBooked(true);
+      return;
+    }
+    setBookingError(result?.error ?? "Could not complete booking. Please try again.");
   }
 
   if (booked) {
@@ -96,13 +106,16 @@ export default function TimeSlotPicker({ availability, tutorName, onBook }) {
       {/* CTA */}
       <button
         className="book-btn"
-        disabled={!selectedDate || !selectedTime}
+        disabled={!selectedDate || !selectedTime || isBooking}
         onClick={handleBook}
       >
-        {selectedTime
+        {isBooking
+          ? "Booking..."
+          : selectedTime
           ? `Book ${formatDate(selectedDate).date} at ${formatTime(selectedTime)}`
           : "Select a time slot"}
       </button>
+      {bookingError && <p className="book-error">{bookingError}</p>}
 
       <style jsx>{`
         .slot-picker {
@@ -223,6 +236,12 @@ export default function TimeSlotPicker({ availability, tutorName, onBook }) {
         .book-btn:not(:disabled):hover {
           opacity: 0.88;
           transform: translateY(-1px);
+        }
+        .book-error {
+          margin: 0.6rem 0 0;
+          font-size: 0.82rem;
+          color: #B91C1C;
+          font-weight: 600;
         }
         .booked-confirmation {
           background: var(--card-bg);
