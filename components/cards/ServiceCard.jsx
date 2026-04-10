@@ -24,11 +24,14 @@ export default function ServiceCard({ service }) {
         .service-card {
           display: block;
           text-decoration: none;
-          background: var(--card-bg);
-          border: 1px solid var(--border);
-          border-radius: 16px;
+          background: #ffffff;
+          border: 2px solid ${color}33;
+          border-radius: 18px;
           padding: 1.5rem;
-          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+          box-shadow:
+            0 14px 32px rgba(15, 23, 42, 0.10),
+            0 4px 14px ${color}26;
+          transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
           cursor: pointer;
           position: relative;
           overflow: hidden;
@@ -43,9 +46,12 @@ export default function ServiceCard({ service }) {
         }
         .service-card:hover::before { opacity: 1; }
         .service-card:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 12px 32px ${color}20;
-          border-color: ${color}55;
+          transform: translateY(-4px) scale(1.01);
+          box-shadow:
+            0 20px 38px rgba(15, 23, 42, 0.16),
+            0 10px 22px ${color}3a;
+          border-color: ${color}88;
+          background: linear-gradient(180deg, #ffffff 0%, ${color}14 100%);
         }
         .card-inner {
           display: flex;
@@ -92,10 +98,18 @@ export default function ServiceCard({ service }) {
           font-size: 1.2rem;
           font-weight: 700;
           align-self: flex-end;
-          transition: transform 0.2s;
+          transition: transform 0.2s, background 0.2s;
+          width: 2rem;
+          height: 2rem;
+          border-radius: 999px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: ${color}15;
         }
         .service-card:hover .card-arrow {
           transform: translateX(4px);
+          background: ${color}24;
         }
       `}</style>
     </Link>
