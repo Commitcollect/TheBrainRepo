@@ -24,13 +24,7 @@ export default function ServiceCard({ service }) {
         .service-card {
           display: block;
           text-decoration: none;
-          background: linear-gradient(180deg, #ffffff 0%, ${color}08 100%);
-          border: 1px solid var(--border);
-          border-radius: 18px;
-          padding: 1.5rem;
-          box-shadow:
-            0 10px 24px rgba(15, 23, 42, 0.08),
-            0 2px 8px ${color}20;
+
           transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
           cursor: pointer;
           position: relative;
@@ -47,11 +41,7 @@ export default function ServiceCard({ service }) {
         .service-card:hover::before { opacity: 1; }
         .service-card:hover {
           transform: translateY(-3px);
-          box-shadow:
-            0 16px 34px rgba(15, 23, 42, 0.13),
-            0 6px 16px ${color}2e;
-          border-color: ${color}55;
-          background: linear-gradient(180deg, #ffffff 0%, ${color}12 100%);
+
         }
         .card-inner {
           display: flex;
