@@ -38,6 +38,10 @@ body {
   flex-direction: column;
 }
 
+a {
+  text-decoration: none;
+}
+
 /* ─── Nav ───────────────────────────────────────────────────── */
 .site-nav {
   position: sticky;
@@ -106,17 +110,24 @@ body {
 .nav-cta {
   display: inline-flex;
   align-items: center;
-  padding: 0.5rem 1.1rem;
+  justify-content: center;
+  padding: 0.55rem 1.1rem;
   background: var(--text-primary);
   color: var(--bg);
   font-size: 0.85rem;
   font-weight: 700;
-  border-radius: 999px;
+  border-radius: 12px;
+  border: 1px solid rgba(24, 22, 15, 0.15);
+  box-shadow: 0 8px 20px rgba(24, 22, 15, 0.18);
   text-decoration: none;
   letter-spacing: 0.01em;
-  transition: opacity 0.15s;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
 }
-.nav-cta:hover { opacity: 0.8; }
+.nav-cta:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(24, 22, 15, 0.24);
+}
 
 /* ─── Main ──────────────────────────────────────────────────── */
 .site-main {

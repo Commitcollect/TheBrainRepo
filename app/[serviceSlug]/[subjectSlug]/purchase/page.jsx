@@ -334,8 +334,7 @@ export default function ResourcePurchasePage() {
           margin-left: auto;
           font-size: 0.78rem;
           font-weight: 600;
-          text-decoration: underline;
-          text-underline-offset: 2px;
+          text-decoration: none;
           white-space: nowrap;
         }
 

@@ -163,7 +163,7 @@ export default function SignupPage() {
         .submit-btn:disabled { opacity:0.5;cursor:not-allowed; }
         .auth-switch { text-align:center;font-size:0.85rem;color:var(--text-secondary);margin:1.25rem 0 0; }
         .auth-link { color:#1B4FD8;font-weight:600;text-decoration:none; }
-        .auth-link:hover { text-decoration:underline; }
+        .auth-link:hover { opacity: 0.85; }
       `}</style>
     </div>
   );
