@@ -15,8 +15,11 @@ export default function ServiceCard({ service }) {
           <p className="card-tagline">{tagline}</p>
           <p className="card-desc">{description}</p>
         </div>
-        <div className="card-arrow" style={{ color }}>
-          →
+        <div className="card-footer">
+          <span className="card-cta" style={{ color }}>View service</span>
+          <div className="card-arrow" style={{ color }}>
+            →
+          </div>
         </div>
       </div>
 
@@ -93,6 +96,21 @@ export default function ServiceCard({ service }) {
           color: var(--text-secondary);
           line-height: 1.55;
           margin: 0;
+        }
+        .card-footer {
+          margin-top: 0.6rem;
+          padding-top: 0.8rem;
+          border-top: 1px solid ${color}40;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+        }
+        .card-cta {
+          font-size: 0.82rem;
+          font-weight: 700;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
         }
         .card-arrow {
           font-size: 1.2rem;
