@@ -28,12 +28,12 @@ export default function ServiceCard({ service }) {
           display: block;
           text-decoration: none;
           background: #ffffff;
-          border: 2px solid ${color}33;
-          border-radius: 18px;
-          padding: 1.5rem;
+          border: 2px solid ${color}66;
+          border-radius: 14px;
+          padding: 1.6rem;
           box-shadow:
-            0 14px 32px rgba(15, 23, 42, 0.10),
-            0 4px 14px ${color}26;
+            0 14px 28px rgba(15, 23, 42, 0.10),
+            0 3px 10px rgba(15, 23, 42, 0.08);
           transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
           cursor: pointer;
           position: relative;
@@ -49,12 +49,12 @@ export default function ServiceCard({ service }) {
         }
         .service-card:hover::before { opacity: 1; }
         .service-card:hover {
-          transform: translateY(-4px) scale(1.01);
+          transform: translateY(-3px);
           box-shadow:
-            0 20px 38px rgba(15, 23, 42, 0.16),
-            0 10px 22px ${color}3a;
-          border-color: ${color}88;
-          background: linear-gradient(180deg, #ffffff 0%, ${color}14 100%);
+            0 20px 34px rgba(15, 23, 42, 0.15),
+            0 6px 14px ${color}33;
+          border-color: ${color}aa;
+          background: linear-gradient(180deg, #ffffff 0%, ${color}10 100%);
         }
         .card-inner {
           display: flex;
@@ -100,7 +100,7 @@ export default function ServiceCard({ service }) {
         .card-footer {
           margin-top: 0.6rem;
           padding-top: 0.8rem;
-          border-top: 1px solid ${color}40;
+          border-top: 2px solid ${color}33;
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -115,19 +115,18 @@ export default function ServiceCard({ service }) {
         .card-arrow {
           font-size: 1.2rem;
           font-weight: 700;
-          align-self: flex-end;
           transition: transform 0.2s, background 0.2s;
           width: 2rem;
           height: 2rem;
-          border-radius: 999px;
+          border-radius: 10px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: ${color}15;
+          background: ${color}24;
         }
         .service-card:hover .card-arrow {
           transform: translateX(4px);
-          background: ${color}24;
+          background: ${color}36;
         }
       `}</style>
     </Link>
