@@ -165,8 +165,7 @@ export default function TutorProfilePage() {
         .level-change {
           font-size: 0.78rem;
           font-weight: 600;
-          text-decoration: underline;
-          text-underline-offset: 2px;
+          text-decoration: none;
           cursor: pointer;
         }
         .profile-layout {

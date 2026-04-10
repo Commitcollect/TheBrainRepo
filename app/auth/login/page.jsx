@@ -251,7 +251,7 @@ export default function LoginPage() {
           font-weight: 600;
           text-decoration: none;
         }
-        .auth-link:hover { text-decoration: underline; }
+        .auth-link:hover { opacity: 0.85; }
       `}</style>
     </div>
   );
