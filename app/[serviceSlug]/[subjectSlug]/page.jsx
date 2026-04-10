@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Breadcrumb from "@/components/layout/Breadcrumb";
 import PageHeader from "@/components/layout/PageHeader";
@@ -22,8 +22,11 @@ export default function TutorsPage() {
 
   if (!service || !subject) return null;
 
-  const allTutors = getTutorsForSubject(subject.id, service.id);
+  const allTutors = getTutorsForSubject(subject.id, service.id, level);
   const [filteredTutors, setFilteredTutors] = useState(allTutors);
+  useEffect(() => {
+    setFilteredTutors(allTutors);
+  }, [allTutors]);
 
   const crumbs = [
     { label: "Services", href: "/" },
