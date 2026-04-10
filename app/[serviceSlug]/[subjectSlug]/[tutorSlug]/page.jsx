@@ -7,6 +7,7 @@ import {
   getServiceBySlug,
   getSubjectBySlug,
   getTutorBySlug,
+  getTutorSubjectsForLevel,
 } from "@/lib/data";
 
 const BADGE_COLORS = {
@@ -43,6 +44,7 @@ export default function TutorProfilePage() {
   ];
 
   const badgeStyle = tutor.badge ? BADGE_COLORS[tutor.badge] ?? BADGE_COLORS["New"] : null;
+  const subjectsForLevel = getTutorSubjectsForLevel(tutor, level);
 
   return (
     <div className="animate-in">
@@ -95,8 +97,8 @@ export default function TutorProfilePage() {
           {/* Subjects */}
           <div className="info-section">
             <h2 className="info-title">Subjects Taught</h2>
-            <div className="subjects-list">
-              {tutor.subjects.map((s) => (
+              <div className="subjects-list">
+              {subjectsForLevel.map((s) => (
                 <span key={s} className="subject-tag">{s}</span>
               ))}
             </div>
@@ -165,8 +167,7 @@ export default function TutorProfilePage() {
         .level-change {
           font-size: 0.78rem;
           font-weight: 600;
-          text-decoration: underline;
-          text-underline-offset: 2px;
+          text-decoration: none;
           cursor: pointer;
         }
         .profile-layout {
