@@ -21,6 +21,7 @@ This repo now uses **Option A**:
 Run `supabase-schema.sql` in Supabase SQL editor.  
 It now includes booking fields for email delivery + idempotency status:
 - `tutor_email`, `student_email`, `student_name`, `subject_name`
+- `timezone`, `duration_minutes` (for calendar invites)
 - `notification_status`, `notification_sent_at`, `notification_error`
 - `email_request_id` (unique index)
 
@@ -64,6 +65,7 @@ supabase functions deploy send-booking-emails
 5. Edge function sends:
    - confirmation email to student
    - new booking email to tutor
+   - `.ics` calendar invite attachment to both recipients
 6. Edge function updates `notification_status` (`sent`/`failed`) on the booking row.
 
 ---

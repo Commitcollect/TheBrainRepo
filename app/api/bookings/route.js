@@ -5,7 +5,7 @@ import { getTutorBySlug, getSubjectBySlug } from "@/lib/data";
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { tutorSlug, subjectSlug, level, date, time, tokensSpent } = body ?? {};
+    const { tutorSlug, subjectSlug, level, date, time, tokensSpent, timezone, durationMinutes } = body ?? {};
 
     if (!tutorSlug || !subjectSlug || !level || !date || !time || !tokensSpent) {
       return NextResponse.json({ ok: false, error: "Missing required booking fields." }, { status: 400 });
@@ -27,6 +27,9 @@ export async function POST(request) {
     const studentEmail = user.email ?? null;
     const studentName = user.user_metadata?.full_name ?? null;
     const emailRequestId = crypto.randomUUID();
+    const bookingTimezone = typeof timezone === "string" && timezone.trim() ? timezone.trim() : "UTC";
+    const bookingDurationMinutes =
+      Number.isFinite(Number(durationMinutes)) && Number(durationMinutes) > 0 ? Number(durationMinutes) : 60;
 
     const { data: booking, error: insertError } = await supabase
       .from("bookings")
@@ -42,6 +45,8 @@ export async function POST(request) {
         level,
         date,
         time,
+        timezone: bookingTimezone,
+        duration_minutes: bookingDurationMinutes,
         tokens_spent: tokensSpent,
         status: "confirmed",
         notification_status: "pending",
