@@ -10,8 +10,16 @@ type BookingRecord = {
   level: "SL" | "HL";
   date: string;
   time: string;
+  timezone: string | null;
+  duration_minutes: number | null;
   status: string | null;
   notification_status: "pending" | "processing" | "sent" | "failed";
+};
+
+type EmailAttachment = {
+  filename: string;
+  content: string;
+  type?: string;
 };
 
 const corsHeaders = {
@@ -25,12 +33,14 @@ async function sendWithResend({
   to,
   subject,
   html,
+  attachments,
 }: {
   apiKey: string;
   from: string;
   to: string;
   subject: string;
   html: string;
+  attachments?: EmailAttachment[];
 }) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -38,7 +48,7 @@ async function sendWithResend({
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ from, to, subject, html }),
+    body: JSON.stringify({ from, to, subject, html, attachments }),
   });
 
   const payload = await response.json().catch(() => ({}));
@@ -46,6 +56,82 @@ async function sendWithResend({
     throw new Error(payload?.message ?? "Resend API request failed.");
   }
   return payload;
+}
+
+function toUtcStamp(value: Date) {
+  return value.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+function toSafeText(value: string | null | undefined) {
+  return (value ?? "").replace(/[\\;,]/g, " ");
+}
+
+function toBase64(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
+function buildCalendarInvite({
+  booking,
+  organizerEmail,
+}: {
+  booking: BookingRecord;
+  organizerEmail: string;
+}) {
+  const [year, month, day] = booking.date.split("-").map((part) => Number(part));
+  const [hours, minutes] = booking.time.split(":").map((part) => Number(part));
+  const durationMinutes = booking.duration_minutes && booking.duration_minutes > 0 ? booking.duration_minutes : 60;
+
+  if (![year, month, day, hours, minutes].every(Number.isFinite)) {
+    throw new Error("Booking has invalid date/time format.");
+  }
+
+  // Current booking payload stores date and time as strings, so this treats them as UTC.
+  const startAt = new Date(Date.UTC(year, month - 1, day, hours, minutes, 0));
+  const endAt = new Date(startAt.getTime() + durationMinutes * 60 * 1000);
+  const createdAt = new Date();
+
+  const subjectLabel = toSafeText(booking.subject_name ?? "Tutoring session");
+  const levelLabel = toSafeText(booking.level);
+  const tutorName = toSafeText(booking.tutor_name ?? "Tutor");
+  const studentName = toSafeText(booking.student_name ?? "Student");
+  const summary = `${subjectLabel} (${levelLabel})`;
+  const description = `Tutoring session between ${studentName} and ${tutorName}.`;
+  const location = "Online";
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "CALSCALE:GREGORIAN",
+    "METHOD:REQUEST",
+    "PRODID:-//LearnBridge//Bookings//EN",
+    "BEGIN:VEVENT",
+    `UID:booking-${booking.id}@learnbridge.io`,
+    `DTSTAMP:${toUtcStamp(createdAt)}`,
+    `DTSTART:${toUtcStamp(startAt)}`,
+    `DTEND:${toUtcStamp(endAt)}`,
+    `SUMMARY:${summary}`,
+    `DESCRIPTION:${description}`,
+    `LOCATION:${location}`,
+    `ORGANIZER;CN=LearnBridge:mailto:${organizerEmail}`,
+    `ATTENDEE;CN=${studentName};RSVP=TRUE:mailto:${booking.student_email}`,
+    `ATTENDEE;CN=${tutorName};RSVP=TRUE:mailto:${booking.tutor_email}`,
+    "STATUS:CONFIRMED",
+    "SEQUENCE:0",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+
+  const content = toBase64(lines.join("\r\n"));
+  return {
+    filename: "booking-invite.ics",
+    content,
+    type: "text/calendar",
+  };
 }
 
 Deno.serve(async (req) => {
@@ -88,7 +174,7 @@ Deno.serve(async (req) => {
       .update({ notification_status: "processing", notification_error: null })
       .eq("id", bookingId)
       .in("notification_status", ["pending", "failed"])
-      .select("id, tutor_name, tutor_email, student_name, student_email, subject_name, level, date, time, status, notification_status")
+      .select("id, tutor_name, tutor_email, student_name, student_email, subject_name, level, date, time, timezone, duration_minutes, status, notification_status")
       .maybeSingle<BookingRecord>();
 
     if (claimError) {
@@ -102,7 +188,7 @@ Deno.serve(async (req) => {
     if (!booking) {
       const { data: existing, error: fetchError } = await supabase
         .from("bookings")
-        .select("id, tutor_name, tutor_email, student_name, student_email, subject_name, level, date, time, status, notification_status")
+        .select("id, tutor_name, tutor_email, student_name, student_email, subject_name, level, date, time, timezone, duration_minutes, status, notification_status")
         .eq("id", bookingId)
         .maybeSingle<BookingRecord>();
 
@@ -141,6 +227,9 @@ Deno.serve(async (req) => {
 
     const subjectLabel = booking.subject_name ?? "your subject";
     const sessionLabel = `${subjectLabel} (${booking.level}) on ${booking.date} at ${booking.time}`;
+    const calendarInvite = buildCalendarInvite({ booking, organizerEmail: "bookings@learnbridge.io" });
+    const timezoneLabel = booking.timezone ?? "UTC";
+    const durationLabel = booking.duration_minutes ?? 60;
 
     await Promise.all([
       sendWithResend({
@@ -153,8 +242,12 @@ Deno.serve(async (req) => {
           <p>Hi ${booking.student_name ?? "there"},</p>
           <p>Your session with <strong>${booking.tutor_name ?? "your tutor"}</strong> is confirmed.</p>
           <p><strong>${sessionLabel}</strong></p>
+          <p>Timezone: ${timezoneLabel}</p>
+          <p>Duration: ${durationLabel} minutes</p>
           <p>Status: ${booking.status ?? "confirmed"}</p>
+          <p>A calendar invite is attached so you can add it to your calendar.</p>
         `,
+        attachments: [calendarInvite],
       }),
       sendWithResend({
         apiKey: resendApiKey,
@@ -166,7 +259,11 @@ Deno.serve(async (req) => {
           <p>Hi ${booking.tutor_name ?? "Tutor"},</p>
           <p>You have a new booking from <strong>${booking.student_name ?? booking.student_email}</strong>.</p>
           <p><strong>${sessionLabel}</strong></p>
+          <p>Timezone: ${timezoneLabel}</p>
+          <p>Duration: ${durationLabel} minutes</p>
+          <p>A calendar invite is attached so you can add it to your calendar.</p>
         `,
+        attachments: [calendarInvite],
       }),
     ]);
 

@@ -39,6 +39,8 @@ create table if not exists public.bookings (
   level text check (level in ('SL', 'HL')) not null,
   date text not null,
   time text not null,
+  timezone text default 'UTC',
+  duration_minutes integer default 60 check (duration_minutes > 0),
   tokens_spent integer not null,
   status text default 'confirmed',
   notification_status text default 'pending' check (notification_status in ('pending', 'processing', 'sent', 'failed')),
@@ -52,6 +54,8 @@ alter table public.bookings add column if not exists tutor_email text;
 alter table public.bookings add column if not exists student_email text;
 alter table public.bookings add column if not exists student_name text;
 alter table public.bookings add column if not exists subject_name text;
+alter table public.bookings add column if not exists timezone text default 'UTC';
+alter table public.bookings add column if not exists duration_minutes integer default 60;
 alter table public.bookings add column if not exists notification_status text default 'pending';
 alter table public.bookings add column if not exists notification_sent_at timestamptz;
 alter table public.bookings add column if not exists notification_error text;
@@ -66,6 +70,18 @@ begin
     alter table public.bookings
       add constraint bookings_notification_status_check
       check (notification_status in ('pending', 'processing', 'sent', 'failed'));
+  end if;
+end $$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'bookings_duration_minutes_check'
+  ) then
+    alter table public.bookings
+      add constraint bookings_duration_minutes_check
+      check (duration_minutes > 0);
   end if;
 end $$;
 
