@@ -11,19 +11,14 @@ export default function NavBar() {
   const [profile, setProfile] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
+   useEffect(() => {
     async function load() {
       const u = await getUser();
       setUser(u);
-      if (u) {
-        const { data } = await getProfile(u.id);
-        setProfile(data);
-      }
       setLoaded(true);
     }
     load();
-  }, [pathname]); // re-run on route change to stay fresh
-
+  }, [pathname]);
   async function handleSignOut() {
     await signOut();
     setUser(null);
