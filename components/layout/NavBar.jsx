@@ -1,8 +1,8 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
-import { getUser, getProfile, signOut } from "@/lib/auth";
+import { usePathname, useRouter } from "next/navigation";
+import { getProfile, getUser, signOut } from "@/lib/auth";
 
 export default function NavBar() {
   const router = useRouter();
@@ -11,14 +11,38 @@ export default function NavBar() {
   const [profile, setProfile] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
-   useEffect(() => {
+  useEffect(() => {
+    let cancelled = false;
+
     async function load() {
-      const u = await getUser();
-      setUser(u);
-      setLoaded(true);
+      const nextUser = await getUser();
+      if (cancelled) {
+        return;
+      }
+
+      setUser(nextUser);
+
+      if (nextUser?.id) {
+        const { data } = await getProfile(nextUser.id);
+        if (!cancelled) {
+          setProfile(data);
+        }
+      } else {
+        setProfile(null);
+      }
+
+      if (!cancelled) {
+        setLoaded(true);
+      }
     }
+
     load();
+
+    return () => {
+      cancelled = true;
+    };
   }, [pathname]);
+
   async function handleSignOut() {
     await signOut();
     setUser(null);
