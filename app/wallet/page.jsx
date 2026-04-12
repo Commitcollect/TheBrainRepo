@@ -109,7 +109,7 @@ export default function WalletPage() {
             <span className="token-coin">🪙</span>
             {balance} tokens
           </div>
-          <div className="balance-note">≈ ${balance} USD worth of sessions</div>
+          <div className="balance-note">≈ ${balance} AUD worth of sessions</div>
         </div>
         <div className="balance-icon">💳</div>
       </div>
