@@ -40,7 +40,8 @@ export default function DashboardPage() {
     );
   }
 
-  const firstName = (profile?.full_name || user?.user_metadata?.full_name || "there").split(" ")[0];
+  // Cognito returns { username, userId, signInDetails }; name comes from profile once wired
+  const firstName = (profile?.full_name || user?.username || "there").split(" ")[0];
   const tokenBalance = profile?.token_balance ?? 0;
   const userSubjects = profile?.subjects ?? [];
 

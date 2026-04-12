@@ -1,25 +1,9 @@
 import { NextResponse } from "next/server";
 
-export async function middleware(request) {
-  const { pathname } = request.nextUrl;
-
-  // Read Cognito auth cookie/token later once login flow is wired
-  const isAuthenticated = false;
-
-  const protectedRoutes = ["/dashboard", "/wallet", "/onboarding"];
-  const isProtected = protectedRoutes.some((r) => pathname.startsWith(r));
-
-  if (isProtected && !isAuthenticated) {
-    return NextResponse.redirect(new URL("/auth/login", request.url));
-  }
-
-  if (
-    isAuthenticated &&
-    (pathname.startsWith("/auth/login") || pathname.startsWith("/auth/signup"))
-  ) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
+// Cognito tokens are stored in browser localStorage by Amplify, which is
+// inaccessible from the Edge runtime. Auth protection is handled client-side
+// in each protected page component via getUser() + router redirect.
+export function middleware(request) {
   return NextResponse.next();
 }
 

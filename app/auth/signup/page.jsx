@@ -2,7 +2,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { signUpWithEmail, signInWithGoogle } from "@/lib/auth";
+import {
+  signUpWithEmail,
+  signInWithGoogle,
+  confirmSignUpCode,
+  resendConfirmationCode,
+} from "@/lib/auth";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -12,27 +17,55 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+
+  // Confirmation step
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const [confirmCode, setConfirmCode] = useState("");
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
 
   async function handleSignup(e) {
     e.preventDefault();
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
-      return;
-    }
     setLoading(true);
     setError("");
     const { data, error } = await signUpWithEmail(email, password, fullName);
     if (error) {
       setError(error.message);
       setLoading(false);
-    } else if (data.user && !data.session) {
-      // Email confirmation required
-      setSuccess(true);
+    } else if (data?.nextStep?.signUpStep === "CONFIRM_SIGN_UP") {
+      // Cognito requires email verification — show the code entry form
+      setShowConfirmation(true);
       setLoading(false);
     } else {
-      // Auto-confirmed — go to onboarding
+      // Auto-confirmed (e.g. admin-created) — go straight to onboarding
       router.push("/onboarding");
+    }
+  }
+
+  async function handleConfirm(e) {
+    e.preventDefault();
+    setConfirmLoading(true);
+    setError("");
+    const { error } = await confirmSignUpCode(email, confirmCode.trim());
+    if (error) {
+      setError(error.message);
+      setConfirmLoading(false);
+    } else {
+      // Confirmed — send to login with a flag so we can show a success hint
+      router.push("/auth/login?confirmed=1");
+    }
+  }
+
+  async function handleResend() {
+    setResendLoading(true);
+    setResendMessage("");
+    const { error } = await resendConfirmationCode(email);
+    setResendLoading(false);
+    if (error) {
+      setError(error.message);
+    } else {
+      setResendMessage("A new code has been sent to your email.");
     }
   }
 
@@ -45,30 +78,83 @@ export default function SignupPage() {
     }
   }
 
-  if (success) {
+  // ── Confirmation code step ────────────────────────────────────────────────
+  if (showConfirmation) {
     return (
       <div className="auth-page">
         <div className="auth-card">
           <div className="success-icon">✉️</div>
           <h2 className="auth-title">Check your email</h2>
           <p className="auth-sub">
-            We sent a confirmation link to <strong>{email}</strong>. Click it to
-            activate your account, then you&apos;ll be taken to set up your profile.
+            We sent a 6-digit code to <strong>{email}</strong>. Enter it below to
+            activate your account.
           </p>
-          <Link href="/auth/login" className="back-link">← Back to login</Link>
+
+          {error && <div className="auth-error">{error}</div>}
+          {resendMessage && <div className="auth-info">{resendMessage}</div>}
+
+          <form onSubmit={handleConfirm} className="auth-form">
+            <div className="field">
+              <label className="field-label">Confirmation Code</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                className="field-input code-input"
+                placeholder="123456"
+                value={confirmCode}
+                onChange={(e) => setConfirmCode(e.target.value)}
+                maxLength={6}
+                required
+                autoFocus
+              />
+            </div>
+            <button type="submit" className="submit-btn" disabled={confirmLoading}>
+              {confirmLoading ? "Confirming..." : "Confirm Account"}
+            </button>
+          </form>
+
+          <button
+            className="resend-btn"
+            onClick={handleResend}
+            disabled={resendLoading}
+          >
+            {resendLoading ? "Sending..." : "Resend code"}
+          </button>
+
+          <p className="auth-switch">
+            <Link href="/auth/login" className="auth-link">← Back to login</Link>
+          </p>
         </div>
+
         <style jsx>{`
           .auth-page { min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;background:var(--bg); }
-          .auth-card { background:var(--card-bg);border:1px solid var(--border);border-radius:20px;padding:2.5rem;width:100%;max-width:420px;text-align:center; }
-          .success-icon { font-size:2.5rem;margin-bottom:1rem; }
-          .auth-title { font-family:var(--font-display);font-size:1.5rem;font-weight:700;color:var(--text-primary);margin:0 0 0.5rem;letter-spacing:-.02em; }
-          .auth-sub { font-size:0.9rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1.5rem; }
-          .back-link { color:#1B4FD8;font-size:0.875rem;font-weight:600;text-decoration:none; }
+          .auth-card { background:var(--card-bg);border:1px solid var(--border);border-radius:20px;padding:2.5rem;width:100%;max-width:420px; }
+          .success-icon { font-size:2.5rem;margin-bottom:1rem;text-align:center; }
+          .auth-title { font-family:var(--font-display);font-size:1.5rem;font-weight:700;color:var(--text-primary);margin:0 0 0.5rem;letter-spacing:-.02em;text-align:center; }
+          .auth-sub { font-size:0.9rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1.5rem;text-align:center; }
+          .auth-error { background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;font-size:0.85rem;padding:0.75rem 1rem;border-radius:10px;margin-bottom:1rem; }
+          .auth-info { background:#F0FDF4;border:1px solid #BBF7D0;color:#15803D;font-size:0.85rem;padding:0.75rem 1rem;border-radius:10px;margin-bottom:1rem; }
+          .auth-form { display:flex;flex-direction:column;gap:1rem;margin-bottom:1rem; }
+          .field { display:flex;flex-direction:column;gap:0.4rem; }
+          .field-label { font-size:0.82rem;font-weight:600;color:var(--text-primary);letter-spacing:0.02em; }
+          .field-input { padding:0.7rem 0.9rem;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:0.9rem;color:var(--text-primary);outline:none;font-family:inherit;transition:border-color 0.15s; }
+          .field-input:focus { border-color:#1B4FD8; }
+          .code-input { font-size:1.4rem;letter-spacing:0.3em;text-align:center;font-weight:700; }
+          .submit-btn { width:100%;padding:0.8rem;background:#1B4FD8;color:white;border:none;border-radius:10px;font-size:0.95rem;font-weight:700;cursor:pointer;font-family:inherit;transition:opacity 0.15s; }
+          .submit-btn:hover { opacity:0.88; }
+          .submit-btn:disabled { opacity:0.5;cursor:not-allowed; }
+          .resend-btn { width:100%;padding:0.6rem;background:none;border:1px solid var(--border);border-radius:10px;font-size:0.85rem;font-weight:600;color:var(--text-secondary);cursor:pointer;font-family:inherit;transition:border-color 0.15s;margin-bottom:1rem; }
+          .resend-btn:hover { border-color:var(--text-secondary); }
+          .resend-btn:disabled { opacity:0.5;cursor:not-allowed; }
+          .auth-switch { text-align:center;font-size:0.85rem;color:var(--text-secondary);margin:0; }
+          .auth-link { color:#1B4FD8;font-weight:600;text-decoration:none; }
+          .auth-link:hover { opacity:0.85; }
         `}</style>
       </div>
     );
   }
 
+  // ── Signup form ───────────────────────────────────────────────────────────
   return (
     <div className="auth-page">
       <div className="auth-card">
@@ -122,7 +208,7 @@ export default function SignupPage() {
             <input
               type="password"
               className="field-input"
-              placeholder="Min. 6 characters"
+              placeholder="Min. 8 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
