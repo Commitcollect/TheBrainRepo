@@ -50,7 +50,7 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="dash-header">
         <div>
-          <h1 className="dash-title">hi guys, {firstName} 👋</h1>
+          <h1 className="dash-title">Hi, {firstName} 👋</h1>
           <p className="dash-sub">Here&apos;s your learning overview</p>
         </div>
         <div className="header-actions">
