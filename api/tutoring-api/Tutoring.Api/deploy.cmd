@@ -1,0 +1,1 @@
+dotnet lambda deploy-function tutoring-api --region ap-southeast-2 --configuration Release --framework net8.0
