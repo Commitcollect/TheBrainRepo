@@ -84,9 +84,17 @@ public sealed class DynamoSessionResolver : ISessionResolver
 
     private string ResolveTableName()
     {
-        return !string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName)
-            ? _dynamoDbOptions.TableName
-            : _dynamoDbOptions.IdentityTableName;
+        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.StudentsTableName))
+        {
+            return _dynamoDbOptions.StudentsTableName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName))
+        {
+            return _dynamoDbOptions.TableName;
+        }
+
+        return _dynamoDbOptions.IdentityTableName;
     }
 
     private static string BuildSessionPk(string sessionId)

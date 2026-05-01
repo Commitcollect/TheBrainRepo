@@ -10,13 +10,32 @@ builder.Configuration.AddEnvironmentVariables();
 builder.Services
     .AddOptions<DynamoDbOptions>()
     .Bind(builder.Configuration.GetSection(DynamoDbOptions.SectionName))
-    .Validate(options => !string.IsNullOrWhiteSpace(options.TableName) || !string.IsNullOrWhiteSpace(options.IdentityTableName),
-        "DynamoDb__TableName is required.")
+    .Validate(options =>
+            !string.IsNullOrWhiteSpace(options.StudentsTableName)
+            || !string.IsNullOrWhiteSpace(options.TableName)
+            || !string.IsNullOrWhiteSpace(options.IdentityTableName),
+        "DynamoDb__StudentsTableName is required.")
     .ValidateOnStart();
 
 builder.Services
     .AddOptions<AuthOptions>()
     .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
+    .PostConfigure(options =>
+    {
+        var legacyCookieName = builder.Configuration["Session:CookieName"];
+        if (!string.IsNullOrWhiteSpace(legacyCookieName)
+            && string.Equals(options.CookieName, "tutoring_session", StringComparison.Ordinal))
+        {
+            options.CookieName = legacyCookieName;
+        }
+
+        if (builder.Configuration.GetValue<int?>("Session:TtlDays") is { } legacyTtlDays
+            && legacyTtlDays > 0
+            && options.SessionDays == 30)
+        {
+            options.SessionDays = legacyTtlDays;
+        }
+    })
     .Validate(options => !string.IsNullOrWhiteSpace(options.CookieName),
         "Auth__CookieName is required.")
     .Validate(options => options.SessionDays > 0,

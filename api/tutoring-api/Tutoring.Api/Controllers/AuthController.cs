@@ -21,6 +21,7 @@ public sealed class AuthController : ControllerBase
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly AuthOptions _authOptions;
     private readonly CognitoOptions _cognitoOptions;
+    private readonly IConfiguration _configuration;
     private readonly DynamoDbOptions _dynamoDbOptions;
     private readonly FrontendAppOptions _frontendAppOptions;
     private readonly ILogger<AuthController> _logger;
@@ -30,6 +31,7 @@ public sealed class AuthController : ControllerBase
         IHttpClientFactory httpClientFactory,
         IOptions<AuthOptions> authOptions,
         IOptions<CognitoOptions> cognitoOptions,
+        IConfiguration configuration,
         IOptions<DynamoDbOptions> dynamoDbOptions,
         IOptions<FrontendAppOptions> frontendAppOptions,
         ILogger<AuthController> logger)
@@ -38,6 +40,7 @@ public sealed class AuthController : ControllerBase
         _httpClientFactory = httpClientFactory;
         _authOptions = authOptions.Value;
         _cognitoOptions = cognitoOptions.Value;
+        _configuration = configuration;
         _dynamoDbOptions = dynamoDbOptions.Value;
         _frontendAppOptions = frontendAppOptions.Value;
         _logger = logger;
@@ -117,7 +120,7 @@ public sealed class AuthController : ControllerBase
 
         Response.Cookies.Append(_authOptions.CookieName, sessionId, BuildCookieOptions(expiresAtUtc));
 
-        return Redirect($"{_frontendAppOptions.BaseUrl.TrimEnd('/')}/?login=success");
+        return Redirect($"{ResolveFrontendBaseUrl().TrimEnd('/')}/?login=success");
     }
 
     [HttpGet("logout")]
@@ -136,7 +139,7 @@ public sealed class AuthController : ControllerBase
         Response.Cookies.Delete(cookieName, BuildDeleteCookieOptions());
 
         var frontendBaseUrl = string.IsNullOrWhiteSpace(_frontendAppOptions.BaseUrl)
-            ? "/"
+            ? _configuration["Frontend:BaseUrl"] ?? "/"
             : _frontendAppOptions.BaseUrl;
 
         if (string.IsNullOrWhiteSpace(_cognitoOptions.LogoutUrl)
@@ -382,8 +385,8 @@ public sealed class AuthController : ControllerBase
             ("Cognito:TokenEndpoint", _cognitoOptions.TokenEndpoint),
             ("Cognito:ClientId", _cognitoOptions.ClientId),
             ("Cognito:RedirectUri", _cognitoOptions.RedirectUri),
-            ("FrontendApp:BaseUrl", _frontendAppOptions.BaseUrl),
-            ("DynamoDb:TableName", ResolveTableName()),
+            ("FrontendApp:BaseUrl or Frontend:BaseUrl", ResolveFrontendBaseUrl()),
+            ("DynamoDb:StudentsTableName", ResolveTableName()),
             ("Auth:CookieName", _authOptions.CookieName));
     }
 
@@ -394,9 +397,27 @@ public sealed class AuthController : ControllerBase
 
     private string ResolveTableName()
     {
-        return !string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName)
-            ? _dynamoDbOptions.TableName
-            : _dynamoDbOptions.IdentityTableName;
+        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.StudentsTableName))
+        {
+            return _dynamoDbOptions.StudentsTableName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName))
+        {
+            return _dynamoDbOptions.TableName;
+        }
+
+        return _dynamoDbOptions.IdentityTableName;
+    }
+
+    private string ResolveFrontendBaseUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(_frontendAppOptions.BaseUrl))
+        {
+            return _frontendAppOptions.BaseUrl;
+        }
+
+        return _configuration["Frontend:BaseUrl"] ?? string.Empty;
     }
 
     private static string CreateSessionId()
