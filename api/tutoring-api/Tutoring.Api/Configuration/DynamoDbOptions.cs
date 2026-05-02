@@ -9,6 +9,7 @@ public sealed class DynamoDbOptions
     public string? StudentsTableName { get; init; }
     public string? TutorsTableName { get; init; }
     public string? CatalogueTableName { get; init; }
+    public string? SchedulingTableName { get; init; }
     public string? ComplianceTableName { get; init; }
     public string? FinanceTableName { get; init; }
     public string? WalletTableName { get; init; }
