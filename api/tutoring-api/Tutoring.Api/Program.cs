@@ -57,6 +57,10 @@ builder.Services.AddCors(options =>
     options.AddPolicy("Frontend", policy =>
     {
         var frontendBaseUrl = builder.Configuration["FrontendApp:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(frontendBaseUrl))
+        {
+            frontendBaseUrl = builder.Configuration["Frontend:BaseUrl"];
+        }
 
         if (!string.IsNullOrWhiteSpace(frontendBaseUrl))
         {
