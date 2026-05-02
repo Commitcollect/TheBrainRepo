@@ -57,6 +57,9 @@ export default function NavBar() {
           {loaded && user ? (
             <>
               <span className="nav-email">{user.email || "Signed in"}</span>
+              <Link className="text-button" href="/profile">
+                Profile
+              </Link>
               <button className="text-button" onClick={() => signOut()}>
                 Sign out
               </button>
