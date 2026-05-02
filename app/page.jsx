@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getStudentProfile } from "@/lib/api";
 import { getUser, signInWithEmail, signOut } from "@/lib/auth";
 
 export default function HomePage() {
+  const router = useRouter();
   const [user, setUser] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -21,6 +24,14 @@ export default function HomePage() {
         }
 
         if (nextUser || attempt === maxAttempts - 1) {
+          if (nextUser) {
+            const profile = await getStudentProfile();
+            if (!cancelled && profile && !profile.isComplete) {
+              router.replace("/onboarding");
+              return;
+            }
+          }
+
           setUser(nextUser);
           setLoaded(true);
 
@@ -40,7 +51,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   return (
     <div className="home">

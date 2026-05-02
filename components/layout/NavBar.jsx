@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getStudentProfile } from "@/lib/api";
 import { getUser, signInWithEmail, signOut } from "@/lib/auth";
 
 export default function NavBar() {
@@ -24,6 +25,10 @@ export default function NavBar() {
         }
 
         if (nextUser || attempt === maxAttempts - 1) {
+          if (nextUser) {
+            await getStudentProfile();
+          }
+
           setUser(nextUser);
           setLoaded(true);
           return;
