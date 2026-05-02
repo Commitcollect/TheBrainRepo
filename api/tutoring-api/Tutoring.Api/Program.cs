@@ -10,10 +10,9 @@ builder.Configuration.AddEnvironmentVariables();
 builder.Services
     .AddOptions<DynamoDbOptions>()
     .Bind(builder.Configuration.GetSection(DynamoDbOptions.SectionName))
-    .Validate(options =>
-            !string.IsNullOrWhiteSpace(options.StudentsTableName)
-            || !string.IsNullOrWhiteSpace(options.TableName)
-            || !string.IsNullOrWhiteSpace(options.IdentityTableName),
+    .Validate(options => !string.IsNullOrWhiteSpace(options.IdentityTableName),
+        "DynamoDb__IdentityTableName is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.StudentsTableName),
         "DynamoDb__StudentsTableName is required.")
     .ValidateOnStart();
 

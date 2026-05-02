@@ -20,6 +20,7 @@ public sealed class SessionController : ControllerBase
 
     [HttpGet]
     [HttpGet("/api/session")]
+    [HttpGet("/api/me")]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetCurrentSession(CancellationToken cancellationToken)
     {
@@ -34,7 +35,8 @@ public sealed class SessionController : ControllerBase
         return Ok(new
         {
             session.UserId,
-            Email = session.Email ?? string.Empty
+            Email = session.Email ?? string.Empty,
+            Role = session.Role ?? string.Empty
         });
     }
 }

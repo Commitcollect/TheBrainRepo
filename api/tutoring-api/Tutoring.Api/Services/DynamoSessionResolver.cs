@@ -39,7 +39,7 @@ public sealed class DynamoSessionResolver : ISessionResolver
         var tableName = ResolveTableName();
         if (string.IsNullOrWhiteSpace(tableName))
         {
-            _logger.LogError("Cannot resolve session because DynamoDb:TableName is missing.");
+            _logger.LogError("Cannot resolve session because DynamoDb:IdentityTableName is missing.");
             return null;
         }
 
@@ -65,7 +65,7 @@ public sealed class DynamoSessionResolver : ISessionResolver
             return null;
         }
 
-        if (!TryReadUnixSeconds(response.Item, out var expiresAtUtc, "expiresAtUtc", "ExpiresAt", "ExpiresAtUtc"))
+        if (!TryReadUnixSeconds(response.Item, out var expiresAtUtc, "expiresAtUtc", "ttlEpoch", "ExpiresAtUtc"))
         {
             return null;
         }
@@ -79,21 +79,12 @@ public sealed class DynamoSessionResolver : ISessionResolver
             SessionId: sessionId,
             UserId: userId,
             Email: ReadString(response.Item, "email", "Email"),
+            Role: ReadString(response.Item, "role", "Role"),
             ExpiresAtUtc: expiresAtUtc);
     }
 
     private string ResolveTableName()
     {
-        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.StudentsTableName))
-        {
-            return _dynamoDbOptions.StudentsTableName;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName))
-        {
-            return _dynamoDbOptions.TableName;
-        }
-
         return _dynamoDbOptions.IdentityTableName;
     }
 

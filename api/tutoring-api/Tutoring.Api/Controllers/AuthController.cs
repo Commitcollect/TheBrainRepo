@@ -16,6 +16,7 @@ public sealed class AuthController : ControllerBase
 {
     private const string UserProfileSk = "PROFILE";
     private const string SessionSk = "META";
+    private const string DefaultSessionRole = "STUDENT";
 
     private readonly IAmazonDynamoDB _dynamoDb;
     private readonly IHttpClientFactory _httpClientFactory;
@@ -199,7 +200,7 @@ public sealed class AuthController : ControllerBase
         {
             ["PK"] = new() { S = BuildUserPk(userId) },
             ["SK"] = new() { S = UserProfileSk },
-            ["entityType"] = new() { S = "UserProfile" },
+            ["entityType"] = new() { S = "StudentProfile" },
             ["userId"] = new() { S = userId },
             ["createdAtUtc"] = new() { N = now.ToString() },
             ["createdAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) },
@@ -218,7 +219,7 @@ public sealed class AuthController : ControllerBase
         {
             await _dynamoDb.PutItemAsync(new PutItemRequest
             {
-                TableName = ResolveTableName(),
+                TableName = ResolveStudentsTableName(),
                 Item = item,
                 ConditionExpression = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
             }, cancellationToken);
@@ -266,7 +267,7 @@ public sealed class AuthController : ControllerBase
 
         await _dynamoDb.UpdateItemAsync(new UpdateItemRequest
         {
-            TableName = ResolveTableName(),
+            TableName = ResolveStudentsTableName(),
             Key = new Dictionary<string, AttributeValue>
             {
                 ["PK"] = new() { S = BuildUserPk(userId) },
@@ -293,13 +294,14 @@ public sealed class AuthController : ControllerBase
             ["entityType"] = new() { S = "Session" },
             ["sessionId"] = new() { S = sessionId },
             ["userId"] = new() { S = userId },
+            ["role"] = new() { S = DefaultSessionRole },
             ["createdAtUtc"] = new() { N = createdAtUtc.ToString() },
             ["createdAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(createdAtUtc) },
             ["expiresAtUtc"] = new() { N = expiresAtUtc.ToString() },
             ["expiresAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(expiresAtUtc) },
-            ["ExpiresAt"] = new() { N = expiresAtUtc.ToString() },
+            ["ttlEpoch"] = new() { N = expiresAtUtc.ToString() },
             ["GSI1PK"] = new() { S = BuildUserPk(userId) },
-            ["GSI1SK"] = new() { S = $"SESSION#{createdAtUtc}#{sessionId}" }
+            ["GSI1SK"] = new() { S = BuildSessionPk(sessionId) }
         };
 
         if (!string.IsNullOrWhiteSpace(email))
@@ -309,7 +311,7 @@ public sealed class AuthController : ControllerBase
 
         await _dynamoDb.PutItemAsync(new PutItemRequest
         {
-            TableName = ResolveTableName(),
+            TableName = ResolveIdentityTableName(),
             Item = item,
             ConditionExpression = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
         }, cancellationToken);
@@ -321,7 +323,7 @@ public sealed class AuthController : ControllerBase
         {
             await _dynamoDb.DeleteItemAsync(new DeleteItemRequest
             {
-                TableName = ResolveTableName(),
+                TableName = ResolveIdentityTableName(),
                 Key = new Dictionary<string, AttributeValue>
                 {
                     ["PK"] = new() { S = BuildSessionPk(sessionId) },
@@ -386,7 +388,8 @@ public sealed class AuthController : ControllerBase
             ("Cognito:ClientId", _cognitoOptions.ClientId),
             ("Cognito:RedirectUri", _cognitoOptions.RedirectUri),
             ("FrontendApp:BaseUrl or Frontend:BaseUrl", ResolveFrontendBaseUrl()),
-            ("DynamoDb:StudentsTableName", ResolveTableName()),
+            ("DynamoDb:IdentityTableName", ResolveIdentityTableName()),
+            ("DynamoDb:StudentsTableName", ResolveStudentsTableName()),
             ("Auth:CookieName", _authOptions.CookieName));
     }
 
@@ -395,19 +398,14 @@ public sealed class AuthController : ControllerBase
         return Problem($"Missing required configuration: {string.Join(", ", missing)}");
     }
 
-    private string ResolveTableName()
+    private string ResolveIdentityTableName()
     {
-        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.StudentsTableName))
-        {
-            return _dynamoDbOptions.StudentsTableName;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_dynamoDbOptions.TableName))
-        {
-            return _dynamoDbOptions.TableName;
-        }
-
         return _dynamoDbOptions.IdentityTableName;
+    }
+
+    private string ResolveStudentsTableName()
+    {
+        return _dynamoDbOptions.StudentsTableName ?? string.Empty;
     }
 
     private string ResolveFrontendBaseUrl()
