@@ -603,15 +603,45 @@ public sealed class SchedulingController : ControllerBase
     {
         return item.ToDictionary(
             pair => pair.Key,
-            pair => new AttributeValue
+            pair => CloneAttribute(pair.Value));
+    }
+
+    private static AttributeValue CloneAttribute(AttributeValue value)
+    {
+        if (value.S is not null)
+        {
+            return new AttributeValue { S = value.S };
+        }
+
+        if (value.N is not null)
+        {
+            return new AttributeValue { N = value.N };
+        }
+
+        if (value.L is not null)
+        {
+            return new AttributeValue { L = value.L.Select(CloneAttribute).ToList() };
+        }
+
+        if (value.M is not null)
+        {
+            return new AttributeValue
             {
-                S = pair.Value.S,
-                N = pair.Value.N,
-                BOOL = pair.Value.BOOL,
-                NULL = pair.Value.NULL,
-                L = pair.Value.L,
-                M = pair.Value.M
-            });
+                M = value.M.ToDictionary(pair => pair.Key, pair => CloneAttribute(pair.Value))
+            };
+        }
+
+        if (value.BOOL)
+        {
+            return new AttributeValue { BOOL = true };
+        }
+
+        if (value.NULL)
+        {
+            return new AttributeValue { NULL = true };
+        }
+
+        return new AttributeValue { NULL = true };
     }
 
     private static string BuildTutorPk(string tutorUserId)
