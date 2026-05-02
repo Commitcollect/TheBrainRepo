@@ -14,10 +14,22 @@ export default function NavBar() {
     let cancelled = false;
 
     async function loadUser() {
-      const nextUser = await getUser();
-      if (!cancelled) {
-        setUser(nextUser);
-        setLoaded(true);
+      const isLoginReturn = new URLSearchParams(window.location.search).get("login") === "success";
+      const maxAttempts = isLoginReturn ? 8 : 1;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const nextUser = await getUser();
+        if (cancelled) {
+          return;
+        }
+
+        if (nextUser || attempt === maxAttempts - 1) {
+          setUser(nextUser);
+          setLoaded(true);
+          return;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
 
