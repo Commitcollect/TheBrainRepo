@@ -269,6 +269,10 @@ a {
   padding: 2rem;
 }
 
+.wide-panel {
+  width: min(100%, 760px);
+}
+
 .auth-brand {
   display: inline-flex;
   align-items: center;
@@ -347,6 +351,74 @@ a {
   padding: 0.75rem 0.85rem;
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.subject-picker {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.field-title {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.subject-picker p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.subject-list {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.subject-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.subject-row:last-child {
+  border-bottom: 0;
+}
+
+.subject-row h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.level-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.level-button {
+  min-height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 800;
+  padding: 0 0.85rem;
+}
+
+.level-button:hover,
+.level-button.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
 }
 
 .profile-page {
@@ -468,5 +540,13 @@ a {
 
   .detail-list dd {
     padding-top: 0.35rem;
+  }
+
+  .subject-row {
+    grid-template-columns: 1fr;
+  }
+
+  .level-actions {
+    justify-content: flex-start;
   }
 }

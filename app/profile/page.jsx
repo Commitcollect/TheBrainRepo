@@ -75,6 +75,14 @@ export default function ProfilePage() {
             <dd>{profile?.yearLevel || "Not provided"}</dd>
           </div>
           <div>
+            <dt>Subjects</dt>
+            <dd>
+              {profile?.subjects?.length
+                ? profile.subjects.map((subject) => `${subject.name} ${subject.level}`).join(", ")
+                : "Not provided"}
+            </dd>
+          </div>
+          <div>
             <dt>Profile status</dt>
             <dd>{profile?.isComplete ? "Complete" : "Incomplete"}</dd>
           </div>

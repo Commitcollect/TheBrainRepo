@@ -65,6 +65,7 @@ public sealed class StudentProfileController : ControllerBase
 
         var school = request.School?.Trim();
         var yearLevel = request.YearLevel?.Trim();
+        var subjects = NormalizeSubjects(request.Subjects);
 
         if (string.IsNullOrWhiteSpace(school))
         {
@@ -74,6 +75,11 @@ public sealed class StudentProfileController : ControllerBase
         if (string.IsNullOrWhiteSpace(yearLevel))
         {
             return BadRequest("Year level is required.");
+        }
+
+        if (subjects.Count == 0)
+        {
+            return BadRequest("Select at least one subject.");
         }
 
         var tableName = ResolveStudentsTableName();
@@ -91,6 +97,7 @@ public sealed class StudentProfileController : ControllerBase
             ["#userId"] = "userId",
             ["#school"] = "school",
             ["#yearLevel"] = "yearLevel",
+            ["#subjects"] = "subjects",
             ["#updatedAtUtc"] = "updatedAtUtc",
             ["#updatedAtUtcIso"] = "updatedAtUtcIso",
             ["#createdAtUtc"] = "createdAtUtc",
@@ -102,6 +109,7 @@ public sealed class StudentProfileController : ControllerBase
             [":userId"] = new() { S = session.UserId },
             [":school"] = new() { S = school },
             [":yearLevel"] = new() { S = yearLevel },
+            [":subjects"] = new() { L = subjects.Select(ToSubjectAttribute).ToList() },
             [":updatedAtUtc"] = new() { N = now.ToString() },
             [":updatedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) },
             [":createdAtUtc"] = new() { N = now.ToString() },
@@ -113,6 +121,7 @@ public sealed class StudentProfileController : ControllerBase
             "#userId = :userId",
             "#school = :school",
             "#yearLevel = :yearLevel",
+            "#subjects = :subjects",
             "#updatedAtUtc = :updatedAtUtc",
             "#updatedAtUtcIso = :updatedAtUtcIso",
             "#createdAtUtc = if_not_exists(#createdAtUtc, :createdAtUtc)",
@@ -188,13 +197,17 @@ public sealed class StudentProfileController : ControllerBase
         var email = ReadString(item, "email", "Email") ?? sessionEmail ?? string.Empty;
         var school = ReadString(item, "school", "School");
         var yearLevel = ReadString(item, "yearLevel", "YearLevel");
+        var subjects = ReadSubjects(item);
 
         return new StudentProfileResponse(
             UserId: userId,
             Email: email,
             School: school,
             YearLevel: yearLevel,
-            IsComplete: !string.IsNullOrWhiteSpace(school) && !string.IsNullOrWhiteSpace(yearLevel));
+            Subjects: subjects,
+            IsComplete: !string.IsNullOrWhiteSpace(school)
+                && !string.IsNullOrWhiteSpace(yearLevel)
+                && subjects.Count > 0);
     }
 
     private static string? ReadString(
@@ -222,6 +235,65 @@ public sealed class StudentProfileController : ControllerBase
         return $"USER#{userId}";
     }
 
+    private static List<StudentSubject> NormalizeSubjects(IReadOnlyList<StudentSubjectRequest>? subjects)
+    {
+        if (subjects is null)
+        {
+            return [];
+        }
+
+        return subjects
+            .Select(subject => new StudentSubject(
+                SubjectId: subject.SubjectId?.Trim() ?? string.Empty,
+                Name: subject.Name?.Trim() ?? string.Empty,
+                Level: subject.Level?.Trim().ToUpperInvariant() ?? string.Empty))
+            .Where(subject =>
+                !string.IsNullOrWhiteSpace(subject.SubjectId)
+                && !string.IsNullOrWhiteSpace(subject.Name)
+                && !string.IsNullOrWhiteSpace(subject.Level))
+            .GroupBy(subject => $"{subject.SubjectId}:{subject.Level}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+    }
+
+    private static AttributeValue ToSubjectAttribute(StudentSubject subject)
+    {
+        return new AttributeValue
+        {
+            M = new Dictionary<string, AttributeValue>
+            {
+                ["subjectId"] = new() { S = subject.SubjectId },
+                ["name"] = new() { S = subject.Name },
+                ["level"] = new() { S = subject.Level }
+            }
+        };
+    }
+
+    private static IReadOnlyList<StudentSubject> ReadSubjects(
+        IReadOnlyDictionary<string, AttributeValue>? item)
+    {
+        if (item is null
+            || !item.TryGetValue("subjects", out var value)
+            || value.L is null
+            || value.L.Count == 0)
+        {
+            return [];
+        }
+
+        return value.L
+            .Select(attribute => attribute.M)
+            .Where(map => map is not null)
+            .Select(map => new StudentSubject(
+                SubjectId: ReadString(map, "subjectId") ?? string.Empty,
+                Name: ReadString(map, "name") ?? string.Empty,
+                Level: ReadString(map, "level") ?? string.Empty))
+            .Where(subject =>
+                !string.IsNullOrWhiteSpace(subject.SubjectId)
+                && !string.IsNullOrWhiteSpace(subject.Name)
+                && !string.IsNullOrWhiteSpace(subject.Level))
+            .ToArray();
+    }
+
     public sealed class UpdateStudentProfileRequest
     {
         [JsonPropertyName("school")]
@@ -229,12 +301,30 @@ public sealed class StudentProfileController : ControllerBase
 
         [JsonPropertyName("yearLevel")]
         public string? YearLevel { get; init; }
+
+        [JsonPropertyName("subjects")]
+        public IReadOnlyList<StudentSubjectRequest>? Subjects { get; init; }
     }
+
+    public sealed class StudentSubjectRequest
+    {
+        [JsonPropertyName("subjectId")]
+        public string? SubjectId { get; init; }
+
+        [JsonPropertyName("name")]
+        public string? Name { get; init; }
+
+        [JsonPropertyName("level")]
+        public string? Level { get; init; }
+    }
+
+    public sealed record StudentSubject(string SubjectId, string Name, string Level);
 
     public sealed record StudentProfileResponse(
         string UserId,
         string Email,
         string? School,
         string? YearLevel,
+        IReadOnlyList<StudentSubject> Subjects,
         bool IsComplete);
 }
