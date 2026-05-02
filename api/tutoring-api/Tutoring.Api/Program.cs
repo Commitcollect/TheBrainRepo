@@ -14,6 +14,8 @@ builder.Services
         "DynamoDb__IdentityTableName is required.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.StudentsTableName),
         "DynamoDb__StudentsTableName is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.TutorsTableName),
+        "DynamoDb__TutorsTableName is required.")
     .ValidateOnStart();
 
 builder.Services

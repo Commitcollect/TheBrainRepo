@@ -1,0 +1,341 @@
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using System.Text.Json.Serialization;
+using TutoringApi.Configuration;
+using TutoringApi.Helpers;
+using TutoringApi.Services;
+
+namespace TutoringApi.Controllers;
+
+[ApiController]
+[Route("api/tutor/profile")]
+public sealed class TutorProfileController : ControllerBase
+{
+    private const string ProfileSk = "PROFILE";
+
+    private readonly IAmazonDynamoDB _dynamoDb;
+    private readonly DynamoDbOptions _dynamoDbOptions;
+    private readonly ISessionResolver _sessionResolver;
+    private readonly ILogger<TutorProfileController> _logger;
+
+    public TutorProfileController(
+        IAmazonDynamoDB dynamoDb,
+        IOptions<DynamoDbOptions> dynamoDbOptions,
+        ISessionResolver sessionResolver,
+        ILogger<TutorProfileController> logger)
+    {
+        _dynamoDb = dynamoDb;
+        _dynamoDbOptions = dynamoDbOptions.Value;
+        _sessionResolver = sessionResolver;
+        _logger = logger;
+    }
+
+    [HttpGet]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetProfile(CancellationToken cancellationToken)
+    {
+        var session = await _sessionResolver.ResolveAsync(HttpContext, cancellationToken);
+        if (session is null)
+        {
+            return Unauthorized();
+        }
+
+        var item = await GetProfileItemAsync(session.UserId, cancellationToken);
+        return Ok(ToResponse(session.UserId, session.Email, item));
+    }
+
+    [HttpPut]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UpdateProfile(
+        [FromBody] UpdateTutorProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = await _sessionResolver.ResolveAsync(HttpContext, cancellationToken);
+        if (session is null)
+        {
+            return Unauthorized();
+        }
+
+        var availability = NormalizeAvailability(request.Availability);
+        var subjects = NormalizeSubjects(request.Subjects);
+
+        if (availability.Count == 0)
+        {
+            return BadRequest("Add at least one availability option.");
+        }
+
+        if (subjects.Count == 0)
+        {
+            return BadRequest("Select at least one subject.");
+        }
+
+        var tableName = ResolveTutorsTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot update tutor profile because DynamoDb:TutorsTableName is missing.");
+            return Problem("Missing required configuration: DynamoDb:TutorsTableName");
+        }
+
+        var now = DateTimeUtc.NowUnixSeconds();
+        var email = string.IsNullOrWhiteSpace(session.Email) ? null : session.Email.Trim().ToLowerInvariant();
+        var expressionNames = new Dictionary<string, string>
+        {
+            ["#entityType"] = "entityType",
+            ["#userId"] = "userId",
+            ["#availability"] = "availability",
+            ["#subjects"] = "subjects",
+            ["#updatedAtUtc"] = "updatedAtUtc",
+            ["#updatedAtUtcIso"] = "updatedAtUtcIso",
+            ["#createdAtUtc"] = "createdAtUtc",
+            ["#createdAtUtcIso"] = "createdAtUtcIso"
+        };
+        var expressionValues = new Dictionary<string, AttributeValue>
+        {
+            [":entityType"] = new() { S = "TutorProfile" },
+            [":userId"] = new() { S = session.UserId },
+            [":availability"] = new() { L = availability.Select(value => new AttributeValue { S = value }).ToList() },
+            [":subjects"] = new() { L = subjects.Select(ToSubjectAttribute).ToList() },
+            [":updatedAtUtc"] = new() { N = now.ToString() },
+            [":updatedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) },
+            [":createdAtUtc"] = new() { N = now.ToString() },
+            [":createdAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) }
+        };
+        var updateParts = new List<string>
+        {
+            "#entityType = :entityType",
+            "#userId = :userId",
+            "#availability = :availability",
+            "#subjects = :subjects",
+            "#updatedAtUtc = :updatedAtUtc",
+            "#updatedAtUtcIso = :updatedAtUtcIso",
+            "#createdAtUtc = if_not_exists(#createdAtUtc, :createdAtUtc)",
+            "#createdAtUtcIso = if_not_exists(#createdAtUtcIso, :createdAtUtcIso)"
+        };
+
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            expressionNames["#email"] = "email";
+            expressionNames["#gsi1pk"] = "GSI1PK";
+            expressionNames["#gsi1sk"] = "GSI1SK";
+            expressionValues[":email"] = new AttributeValue { S = email };
+            expressionValues[":gsi1pk"] = new AttributeValue { S = $"EMAIL#{email}" };
+            expressionValues[":gsi1sk"] = new AttributeValue { S = BuildUserPk(session.UserId) };
+            updateParts.Add("#email = if_not_exists(#email, :email)");
+            updateParts.Add("#gsi1pk = if_not_exists(#gsi1pk, :gsi1pk)");
+            updateParts.Add("#gsi1sk = if_not_exists(#gsi1sk, :gsi1sk)");
+        }
+
+        await _dynamoDb.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = tableName,
+            Key = BuildProfileKey(session.UserId),
+            UpdateExpression = $"SET {string.Join(", ", updateParts)}",
+            ExpressionAttributeNames = expressionNames,
+            ExpressionAttributeValues = expressionValues
+        }, cancellationToken);
+
+        var item = await GetProfileItemAsync(session.UserId, cancellationToken);
+        return Ok(ToResponse(session.UserId, session.Email, item));
+    }
+
+    private async Task<Dictionary<string, AttributeValue>?> GetProfileItemAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var tableName = ResolveTutorsTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot load tutor profile because DynamoDb:TutorsTableName is missing.");
+            return null;
+        }
+
+        var response = await _dynamoDb.GetItemAsync(new GetItemRequest
+        {
+            TableName = tableName,
+            ConsistentRead = true,
+            Key = BuildProfileKey(userId)
+        }, cancellationToken);
+
+        return response.Item is { Count: > 0 } ? response.Item : null;
+    }
+
+    private string ResolveTutorsTableName()
+    {
+        return _dynamoDbOptions.TutorsTableName ?? string.Empty;
+    }
+
+    private static Dictionary<string, AttributeValue> BuildProfileKey(string userId)
+    {
+        return new Dictionary<string, AttributeValue>
+        {
+            ["PK"] = new() { S = BuildUserPk(userId) },
+            ["SK"] = new() { S = ProfileSk }
+        };
+    }
+
+    private static TutorProfileResponse ToResponse(
+        string userId,
+        string? sessionEmail,
+        IReadOnlyDictionary<string, AttributeValue>? item)
+    {
+        var email = ReadString(item, "email", "Email") ?? sessionEmail ?? string.Empty;
+        var availability = ReadStringList(item, "availability");
+        var subjects = ReadSubjects(item);
+
+        return new TutorProfileResponse(
+            UserId: userId,
+            Email: email,
+            Availability: availability,
+            Subjects: subjects,
+            IsComplete: availability.Count > 0 && subjects.Count > 0);
+    }
+
+    private static List<string> NormalizeAvailability(IReadOnlyList<string>? availability)
+    {
+        if (availability is null)
+        {
+            return [];
+        }
+
+        return availability
+            .Select(value => value.Trim())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static List<TutorSubject> NormalizeSubjects(IReadOnlyList<TutorSubjectRequest>? subjects)
+    {
+        if (subjects is null)
+        {
+            return [];
+        }
+
+        return subjects
+            .Select(subject => new TutorSubject(
+                SubjectId: subject.SubjectId?.Trim() ?? string.Empty,
+                Name: subject.Name?.Trim() ?? string.Empty,
+                Level: subject.Level?.Trim().ToUpperInvariant() ?? string.Empty))
+            .Where(subject =>
+                !string.IsNullOrWhiteSpace(subject.SubjectId)
+                && !string.IsNullOrWhiteSpace(subject.Name)
+                && !string.IsNullOrWhiteSpace(subject.Level))
+            .GroupBy(subject => $"{subject.SubjectId}:{subject.Level}", StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+    }
+
+    private static AttributeValue ToSubjectAttribute(TutorSubject subject)
+    {
+        return new AttributeValue
+        {
+            M = new Dictionary<string, AttributeValue>
+            {
+                ["subjectId"] = new() { S = subject.SubjectId },
+                ["name"] = new() { S = subject.Name },
+                ["level"] = new() { S = subject.Level }
+            }
+        };
+    }
+
+    private static IReadOnlyList<TutorSubject> ReadSubjects(
+        IReadOnlyDictionary<string, AttributeValue>? item)
+    {
+        if (item is null
+            || !item.TryGetValue("subjects", out var value)
+            || value.L is null
+            || value.L.Count == 0)
+        {
+            return [];
+        }
+
+        return value.L
+            .Select(attribute => attribute.M)
+            .Where(map => map is not null)
+            .Select(map => new TutorSubject(
+                SubjectId: ReadString(map, "subjectId") ?? string.Empty,
+                Name: ReadString(map, "name") ?? string.Empty,
+                Level: ReadString(map, "level") ?? string.Empty))
+            .Where(subject =>
+                !string.IsNullOrWhiteSpace(subject.SubjectId)
+                && !string.IsNullOrWhiteSpace(subject.Name)
+                && !string.IsNullOrWhiteSpace(subject.Level))
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> ReadStringList(
+        IReadOnlyDictionary<string, AttributeValue>? item,
+        string name)
+    {
+        if (item is null
+            || !item.TryGetValue(name, out var value)
+            || value.L is null
+            || value.L.Count == 0)
+        {
+            return [];
+        }
+
+        return value.L
+            .Select(attribute => attribute.S)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct()
+            .ToArray();
+    }
+
+    private static string? ReadString(
+        IReadOnlyDictionary<string, AttributeValue>? item,
+        params string[] names)
+    {
+        if (item is null)
+        {
+            return null;
+        }
+
+        foreach (var name in names)
+        {
+            if (item.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value.S))
+            {
+                return value.S;
+            }
+        }
+
+        return null;
+    }
+
+    private static string BuildUserPk(string userId)
+    {
+        return $"USER#{userId}";
+    }
+
+    public sealed class UpdateTutorProfileRequest
+    {
+        [JsonPropertyName("availability")]
+        public IReadOnlyList<string>? Availability { get; init; }
+
+        [JsonPropertyName("subjects")]
+        public IReadOnlyList<TutorSubjectRequest>? Subjects { get; init; }
+    }
+
+    public sealed class TutorSubjectRequest
+    {
+        [JsonPropertyName("subjectId")]
+        public string? SubjectId { get; init; }
+
+        [JsonPropertyName("name")]
+        public string? Name { get; init; }
+
+        [JsonPropertyName("level")]
+        public string? Level { get; init; }
+    }
+
+    public sealed record TutorSubject(string SubjectId, string Name, string Level);
+
+    public sealed record TutorProfileResponse(
+        string UserId,
+        string Email,
+        IReadOnlyList<string> Availability,
+        IReadOnlyList<TutorSubject> Subjects,
+        bool IsComplete);
+}

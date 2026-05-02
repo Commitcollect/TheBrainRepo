@@ -403,6 +403,12 @@ a {
   justify-content: flex-end;
 }
 
+.chip-grid {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .level-button {
   min-height: 2.25rem;
   border: 1px solid var(--border);
