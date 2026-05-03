@@ -172,12 +172,12 @@ function formatBookingTime(startAtUtc, endAtUtc) {
     weekday: "short",
     month: "short",
     day: "numeric",
-    timeZone: "Australia/Sydney",
+    timeZone: "Australia/Melbourne",
   });
   const timeFormatter = new Intl.DateTimeFormat("en-AU", {
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "Australia/Sydney",
+    timeZone: "Australia/Melbourne",
   });
 
   return end

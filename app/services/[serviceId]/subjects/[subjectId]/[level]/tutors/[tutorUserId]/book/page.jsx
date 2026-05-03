@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { signInWithEmail } from "@/lib/auth";
 
-const timeZone = "Australia/Sydney";
+const timeZone = "Australia/Melbourne";
 
 export default function BookTutorSlotPage() {
   const params = useParams();
@@ -241,7 +241,7 @@ export default function BookTutorSlotPage() {
           {visibleSlots.map((slot) => (
             <button className="slot-button" key={slot.startAtUtc} onClick={() => handleBook(slot)} type="button">
               <span>{formatSlotDate(slot.startAtUtc)}</span>
-              <strong>{formatSlotTime(slot.startAtUtc)}</strong>
+              <strong>{formatSlotTimeRange(slot.startAtUtc, slot.endAtUtc)}</strong>
             </button>
           ))}
         </div>
@@ -349,6 +349,14 @@ function formatSlotTime(value) {
     minute: "2-digit",
     timeZone,
   }).format(new Date(value));
+}
+
+function formatSlotTimeRange(startAtUtc, endAtUtc) {
+  if (!endAtUtc) {
+    return formatSlotTime(startAtUtc);
+  }
+
+  return `${formatSlotTime(startAtUtc)} - ${formatSlotTime(endAtUtc)}`;
 }
 
 function getTutorLabel(tutor) {
