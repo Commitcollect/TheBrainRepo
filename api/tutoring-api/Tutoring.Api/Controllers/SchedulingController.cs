@@ -215,6 +215,46 @@ public sealed class SchedulingController : ControllerBase
         return Ok(new BookingsResponse(bookings));
     }
 
+    [HttpPost("api/tutor/bookings/{bookingId}/status")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UpdateTutorBookingStatus(
+        [FromRoute] string bookingId,
+        [FromBody] UpdateBookingStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = await _sessionResolver.ResolveAsync(HttpContext, cancellationToken);
+        if (session is null)
+        {
+            return Unauthorized();
+        }
+
+        var status = NormalizeBookingStatus(request.Status);
+        if (status is null)
+        {
+            return BadRequest("Status must be CONFIRMED or DECLINED.");
+        }
+
+        if (string.IsNullOrWhiteSpace(bookingId))
+        {
+            return BadRequest("bookingId is required.");
+        }
+
+        var bookingItem = await FindTutorBookingAsync(session.UserId, bookingId.Trim(), cancellationToken);
+        if (bookingItem is null)
+        {
+            return NotFound("Booking not found.");
+        }
+
+        var currentStatus = ReadString(bookingItem, "status");
+        if (!string.Equals(currentStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict("Only pending bookings can be confirmed or declined.");
+        }
+
+        var updated = await UpdateBookingStatusAsync(bookingItem, status, cancellationToken);
+        return Ok(updated);
+    }
+
     private async Task<BookingResponse?> TryCreateBookingAsync(
         SessionRecord session,
         string tutorUserId,
@@ -259,6 +299,12 @@ public sealed class SchedulingController : ControllerBase
         if (!string.IsNullOrWhiteSpace(session.Email))
         {
             attributes["studentEmail"] = new AttributeValue { S = session.Email.Trim().ToLowerInvariant() };
+        }
+
+        var studentDisplayName = await GetStudentDisplayNameAsync(studentUserId, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(studentDisplayName))
+        {
+            attributes["studentDisplayName"] = new AttributeValue { S = studentDisplayName };
         }
 
         if (!string.IsNullOrWhiteSpace(subjectName))
@@ -330,6 +376,97 @@ public sealed class SchedulingController : ControllerBase
         return ToBookingResponse(tutorBooking);
     }
 
+    private async Task<Dictionary<string, AttributeValue>?> FindTutorBookingAsync(
+        string tutorUserId,
+        string bookingId,
+        CancellationToken cancellationToken)
+    {
+        var bookings = await QueryBookingItemsAsync(BuildTutorPk(tutorUserId), cancellationToken);
+        return bookings.FirstOrDefault(item =>
+            string.Equals(ReadString(item, "bookingId"), bookingId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<BookingResponse> UpdateBookingStatusAsync(
+        IReadOnlyDictionary<string, AttributeValue> bookingItem,
+        string status,
+        CancellationToken cancellationToken)
+    {
+        var tableName = ResolveSchedulingTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot update booking because DynamoDb:SchedulingTableName is missing.");
+            throw new InvalidOperationException("Missing required configuration: DynamoDb:SchedulingTableName");
+        }
+
+        var tutorPk = ReadString(bookingItem, "PK") ?? BuildTutorPk(ReadString(bookingItem, "tutorUserId") ?? string.Empty);
+        var studentPk = BuildStudentPk(ReadString(bookingItem, "studentUserId") ?? string.Empty);
+        var bookingSk = ReadString(bookingItem, "SK") ?? BuildBookingSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty, ReadString(bookingItem, "bookingId") ?? string.Empty);
+        var slotSk = BuildSlotSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty);
+        var now = DateTimeUtc.NowUnixSeconds();
+
+        var expressionNames = new Dictionary<string, string>
+        {
+            ["#status"] = "status",
+            ["#respondedAtUtc"] = "respondedAtUtc",
+            ["#respondedAtUtcIso"] = "respondedAtUtcIso"
+        };
+        var expressionValues = new Dictionary<string, AttributeValue>
+        {
+            [":status"] = new() { S = status },
+            [":respondedAtUtc"] = new() { N = now.ToString(CultureInfo.InvariantCulture) },
+            [":respondedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) }
+        };
+
+        var transactItems = new List<TransactWriteItem>
+        {
+            new()
+            {
+                Update = new Update
+                {
+                    TableName = tableName,
+                    Key = BuildKey(tutorPk, bookingSk),
+                    UpdateExpression = "SET #status = :status, #respondedAtUtc = :respondedAtUtc, #respondedAtUtcIso = :respondedAtUtcIso",
+                    ExpressionAttributeNames = expressionNames,
+                    ExpressionAttributeValues = expressionValues
+                }
+            },
+            new()
+            {
+                Update = new Update
+                {
+                    TableName = tableName,
+                    Key = BuildKey(studentPk, bookingSk),
+                    UpdateExpression = "SET #status = :status, #respondedAtUtc = :respondedAtUtc, #respondedAtUtcIso = :respondedAtUtcIso",
+                    ExpressionAttributeNames = expressionNames,
+                    ExpressionAttributeValues = expressionValues
+                }
+            }
+        };
+
+        if (string.Equals(status, "DECLINED", StringComparison.OrdinalIgnoreCase))
+        {
+            transactItems.Add(new TransactWriteItem
+            {
+                Delete = new Delete
+                {
+                    TableName = tableName,
+                    Key = BuildKey(tutorPk, slotSk)
+                }
+            });
+        }
+
+        await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
+        {
+            TransactItems = transactItems
+        }, cancellationToken);
+
+        var updated = CloneAttributes(bookingItem);
+        updated["status"] = new AttributeValue { S = status };
+        updated["respondedAtUtc"] = new AttributeValue { N = now.ToString(CultureInfo.InvariantCulture) };
+        updated["respondedAtUtcIso"] = new AttributeValue { S = DateTimeUtc.ToIsoUtc(now) };
+        return ToBookingResponse(updated);
+    }
+
     private async Task<IReadOnlyList<BookingResponse>> QueryBookingsAsync(
         string ownerPk,
         CancellationToken cancellationToken)
@@ -354,6 +491,52 @@ public sealed class SchedulingController : ControllerBase
         }, cancellationToken);
 
         return response.Items.Select(ToBookingResponse).ToArray();
+    }
+
+    private async Task<IReadOnlyList<Dictionary<string, AttributeValue>>> QueryBookingItemsAsync(
+        string ownerPk,
+        CancellationToken cancellationToken)
+    {
+        var tableName = ResolveSchedulingTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot query bookings because DynamoDb:SchedulingTableName is missing.");
+            return [];
+        }
+
+        var response = await _dynamoDb.QueryAsync(new QueryRequest
+        {
+            TableName = tableName,
+            KeyConditionExpression = "PK = :pk AND begins_with(SK, :bookingPrefix)",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":pk"] = new() { S = ownerPk },
+                [":bookingPrefix"] = new() { S = "BOOKING#" }
+            },
+            ScanIndexForward = true
+        }, cancellationToken);
+
+        return response.Items;
+    }
+
+    private async Task<string?> GetStudentDisplayNameAsync(
+        string studentUserId,
+        CancellationToken cancellationToken)
+    {
+        var tableName = _dynamoDbOptions.StudentsTableName;
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            return null;
+        }
+
+        var response = await _dynamoDb.GetItemAsync(new GetItemRequest
+        {
+            TableName = tableName,
+            ConsistentRead = true,
+            Key = BuildKey($"USER#{studentUserId}", "PROFILE")
+        }, cancellationToken);
+
+        return ReadString(response.Item, "displayName");
     }
 
     private async Task<IReadOnlySet<string>> GetBookedSlotStartsAsync(
@@ -579,7 +762,8 @@ public sealed class SchedulingController : ControllerBase
             EndAtUtc: DateTimeOffset.Parse(ReadString(item, "endAtUtc") ?? DateTimeOffset.MinValue.ToString("O"), CultureInfo.InvariantCulture),
             DurationMinutes: ReadInt(item, "durationMinutes"),
             Status: ReadString(item, "status") ?? string.Empty,
-            StudentEmail: ReadString(item, "studentEmail"));
+            StudentEmail: ReadString(item, "studentEmail"),
+            StudentDisplayName: ReadString(item, "studentDisplayName"));
     }
 
     private static int ReadInt(IReadOnlyDictionary<string, AttributeValue> item, string name)
@@ -645,6 +829,15 @@ public sealed class SchedulingController : ControllerBase
         return new AttributeValue { NULL = true };
     }
 
+    private static Dictionary<string, AttributeValue> BuildKey(string pk, string sk)
+    {
+        return new Dictionary<string, AttributeValue>
+        {
+            ["PK"] = new() { S = pk },
+            ["SK"] = new() { S = sk }
+        };
+    }
+
     private static string BuildTutorPk(string tutorUserId)
     {
         return $"TUTOR#{tutorUserId}";
@@ -668,6 +861,12 @@ public sealed class SchedulingController : ControllerBase
     private static string ToUtcIso(DateTimeOffset value)
     {
         return value.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+    }
+
+    private static string? NormalizeBookingStatus(string? status)
+    {
+        var normalized = status?.Trim().ToUpperInvariant();
+        return normalized is "CONFIRMED" or "DECLINED" ? normalized : null;
     }
 
     public sealed class UpdateTutorAvailabilityRequest
@@ -712,6 +911,12 @@ public sealed class SchedulingController : ControllerBase
         public int? DurationMinutes { get; init; }
     }
 
+    public sealed class UpdateBookingStatusRequest
+    {
+        [JsonPropertyName("status")]
+        public string? Status { get; init; }
+    }
+
     public sealed record AvailabilityBlock(
         DayOfWeek DayOfWeek,
         TimeOnly StartTime,
@@ -748,7 +953,8 @@ public sealed class SchedulingController : ControllerBase
         DateTimeOffset EndAtUtc,
         int DurationMinutes,
         string Status,
-        string? StudentEmail);
+        string? StudentEmail,
+        string? StudentDisplayName);
 
     public sealed record BookingsResponse(IReadOnlyList<BookingResponse> Bookings);
 }
