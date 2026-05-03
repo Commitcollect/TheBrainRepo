@@ -117,6 +117,7 @@ export default function ServiceDetailPage() {
         return;
       }
 
+      setSlots([]);
       setSlotsLoading(true);
       setError("");
       setMessage("");
