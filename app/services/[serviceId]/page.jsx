@@ -22,6 +22,7 @@ export default function ServiceDetailPage() {
   const [selectedTutor, setSelectedTutor] = useState(null);
   const [slots, setSlots] = useState([]);
   const [selectedSlotDay, setSelectedSlotDay] = useState("");
+  const [weekStart, setWeekStart] = useState(() => getStartOfWeek(new Date()));
   const [loading, setLoading] = useState(true);
   const [tutorsLoading, setTutorsLoading] = useState(false);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -129,6 +130,8 @@ export default function ServiceDetailPage() {
         const result = await getTutorSlots({
           tutorUserId: selectedTutor.userId,
           durationMinutes: service.durationMinutes || 60,
+          from: weekStart.toISOString(),
+          to: addDays(weekStart, 7).toISOString(),
         });
 
         if (!cancelled) {
@@ -152,7 +155,7 @@ export default function ServiceDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedTutor, service]);
+  }, [selectedTutor, service, weekStart]);
 
   const selectedSubject = useMemo(
     () => subjects.find((subject) => subject.id === selectedSubjectId),
@@ -163,6 +166,7 @@ export default function ServiceDetailPage() {
     () => slots.filter((slot) => !selectedSlotDay || getSlotDayKey(slot.startAtUtc) === selectedSlotDay),
     [selectedSlotDay, slots],
   );
+  const weekDays = useMemo(() => buildWeekDays(weekStart, slotDays), [slotDays, weekStart]);
 
   async function handleBook(slot) {
     if (!selectedTutor || !selectedSubject || !selectedLevel) {
@@ -302,17 +306,37 @@ export default function ServiceDetailPage() {
             {!slotsLoading && selectedTutor && slots.length === 0 ? (
               <p className="profile-muted">No open slots for this tutor right now.</p>
             ) : null}
-            {slotDays.length > 0 ? (
-              <div className="day-picker" aria-label="Available days">
-                {slotDays.map((day) => (
+            {selectedTutor ? (
+              <div className="calendar-toolbar">
+                <button
+                  className="secondary-button compact-button"
+                  onClick={() => setWeekStart((current) => addDays(current, -7))}
+                  type="button"
+                >
+                  Previous
+                </button>
+                <strong>{formatWeekRange(weekStart)}</strong>
+                <button
+                  className="secondary-button compact-button"
+                  onClick={() => setWeekStart((current) => addDays(current, 7))}
+                  type="button"
+                >
+                  Next
+                </button>
+              </div>
+            ) : null}
+            {selectedTutor ? (
+              <div className="day-picker calendar-days" aria-label="Available days">
+                {weekDays.map((day) => (
                   <button
                     className={`day-button ${selectedSlotDay === day.key ? "selected" : ""}`}
                     key={day.key}
                     onClick={() => setSelectedSlotDay(day.key)}
+                    disabled={day.count === 0}
                     type="button"
                   >
                     <span>{day.label}</span>
-                    <small>{day.count} slots</small>
+                    <small>{day.count === 0 ? "No slots" : `${day.count} slots`}</small>
                   </button>
                 ))}
               </div>
@@ -368,8 +392,49 @@ function buildSlotDays(slots) {
   return Array.from(days.values());
 }
 
+function buildWeekDays(weekStart, slotDays) {
+  const slotDayMap = new Map(slotDays.map((day) => [day.key, day]));
+
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(weekStart, index);
+    const key = getSlotDayKey(date.toISOString());
+    const slotDay = slotDayMap.get(key);
+
+    return {
+      key,
+      label: formatSlotDate(date.toISOString()),
+      count: slotDay?.count || 0,
+    };
+  });
+}
+
 function getSlotDayKey(value) {
   return value ? new Date(value).toISOString().slice(0, 10) : "";
+}
+
+function getStartOfWeek(value) {
+  const date = new Date(value);
+  date.setHours(0, 0, 0, 0);
+  const day = date.getDay();
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+  date.setDate(date.getDate() + mondayOffset);
+  return date;
+}
+
+function addDays(value, days) {
+  const date = new Date(value);
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+function formatWeekRange(weekStart) {
+  const weekEnd = addDays(weekStart, 6);
+  const formatter = new Intl.DateTimeFormat("en-AU", {
+    month: "short",
+    day: "numeric",
+  });
+
+  return `${formatter.format(weekStart)} - ${formatter.format(weekEnd)}`;
 }
 
 function formatSlotDate(value) {
