@@ -1018,6 +1018,70 @@ a {
   max-width: 760px;
 }
 
+.bookings-card {
+  margin-top: 1rem;
+}
+
+.section-heading {
+  margin-bottom: 1rem;
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: 0;
+}
+
+.booking-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.booking-row {
+  min-height: 5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+}
+
+.booking-row h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0;
+}
+
+.booking-row p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.booking-row > div:last-child {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: end;
+}
+
+.booking-tutor {
+  color: var(--text);
+  font-weight: 850;
+}
+
+.booking-status {
+  border: 1px solid #b8ddcb;
+  border-radius: 999px;
+  background: #ecf8f1;
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+  font-weight: 900;
+  padding: 0.25rem 0.55rem;
+  text-transform: uppercase;
+}
+
 .detail-list {
   margin: 0;
   display: grid;
@@ -1117,6 +1181,14 @@ a {
 
   .subject-row {
     grid-template-columns: 1fr;
+  }
+
+  .booking-row {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-row > div:last-child {
+    justify-items: start;
   }
 
   .level-actions {

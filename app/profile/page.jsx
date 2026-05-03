@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getStudentProfile } from "@/lib/api";
+import { getStudentBookings, getStudentProfile, getTutors } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 
 export default function ProfilePage() {
   const router = useRouter();
   const [profile, setProfile] = useState(null);
+  const [bookings, setBookings] = useState([]);
+  const [tutorsById, setTutorsById] = useState({});
+  const [bookingsError, setBookingsError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,7 +24,12 @@ export default function ProfilePage() {
         return;
       }
 
-      const nextProfile = await getStudentProfile();
+      const [nextProfile, bookingResult, tutorResult] = await Promise.all([
+        getStudentProfile(),
+        getStudentBookings(),
+        getTutors(),
+      ]);
+
       if (cancelled) {
         return;
       }
@@ -32,10 +40,17 @@ export default function ProfilePage() {
       }
 
       setProfile(nextProfile);
+      setBookings(Array.isArray(bookingResult?.bookings) ? bookingResult.bookings : []);
+      setTutorsById(buildTutorMap(tutorResult?.tutors));
       setLoading(false);
     }
 
-    load();
+    load().catch((error) => {
+      if (!cancelled) {
+        setBookingsError(error?.message || "Could not load your profile.");
+        setLoading(false);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -101,6 +116,71 @@ export default function ProfilePage() {
           </Link>
         </div>
       </div>
+
+      <div className="profile-card bookings-card">
+        <div className="section-heading">
+          <p className="eyebrow">Bookings</p>
+          <h2>Your booked sessions</h2>
+        </div>
+
+        {bookingsError ? <div className="form-error">{bookingsError}</div> : null}
+
+        {bookings.length === 0 ? (
+          <p className="profile-muted">No sessions booked yet.</p>
+        ) : (
+          <div className="booking-list">
+            {bookings.map((booking) => (
+              <article className="booking-row" key={booking.bookingId}>
+                <div>
+                  <h3>{booking.subjectName || booking.subjectId} {booking.level}</h3>
+                  <p>{formatBookingTime(booking.startAtUtc, booking.endAtUtc)}</p>
+                </div>
+                <div>
+                  <span className="booking-tutor">{getTutorName(booking.tutorUserId, tutorsById)}</span>
+                  <span className="booking-status">{booking.status || "Booked"}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
+}
+
+function buildTutorMap(tutors = []) {
+  return Object.fromEntries(
+    tutors.map((tutor) => [
+      tutor.userId,
+      tutor.displayName || tutor.email || "Tutor",
+    ]),
+  );
+}
+
+function getTutorName(tutorUserId, tutorsById) {
+  return tutorsById[tutorUserId] || "Tutor";
+}
+
+function formatBookingTime(startAtUtc, endAtUtc) {
+  if (!startAtUtc) {
+    return "Time not provided";
+  }
+
+  const start = new Date(startAtUtc);
+  const end = endAtUtc ? new Date(endAtUtc) : null;
+  const dateFormatter = new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "Australia/Sydney",
+  });
+  const timeFormatter = new Intl.DateTimeFormat("en-AU", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Australia/Sydney",
+  });
+
+  return end
+    ? `${dateFormatter.format(start)}, ${timeFormatter.format(start)} - ${timeFormatter.format(end)}`
+    : `${dateFormatter.format(start)}, ${timeFormatter.format(start)}`;
 }
