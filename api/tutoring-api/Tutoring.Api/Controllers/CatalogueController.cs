@@ -15,6 +15,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "one-on-one-tutoring",
             Name: "1-on-1 Tutoring",
+            Eyebrow: "PERSONALISED IB SUPPORT",
             Description: "Private tutoring sessions matched to a student subject and level.",
             Category: "Tutoring",
             Flow: "SUBJECT_LEVEL_TUTOR_SLOT",
@@ -24,6 +25,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "group-sessions",
             Name: "Group Sessions",
+            Eyebrow: "LEARN TOGETHER, GROW FASTER",
             Description: "Small-group subject sessions for students at the same level.",
             Category: "Tutoring",
             Flow: "SUBJECT_LEVEL_TUTOR_SLOT",
@@ -33,6 +35,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "ia-feedback",
             Name: "IA Feedback",
+            Eyebrow: "MAXIMISE YOUR INTERNAL ASSESSMENT",
             Description: "Feedback sessions for Internal Assessment drafts and improvement plans.",
             Category: "Tutoring",
             Flow: "SUBJECT_LEVEL_TUTOR_SLOT",
@@ -42,6 +45,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "past-paper-videos",
             Name: "Past Paper Videos",
+            Eyebrow: "WALK THROUGH REAL EXAM QUESTIONS",
             Description: "Walkthrough videos for IB past-paper questions.",
             Category: "Self-study",
             Flow: "RESOURCE_LIBRARY",
@@ -51,6 +55,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "content-videos",
             Name: "Content Videos",
+            Eyebrow: "MASTER EVERY TOPIC ON THE SYLLABUS",
             Description: "Concise lessons covering syllabus content.",
             Category: "Self-study",
             Flow: "RESOURCE_LIBRARY",
@@ -60,6 +65,7 @@ public sealed class CatalogueController : ControllerBase
         new(
             Id: "notes-revision-sheets",
             Name: "Notes & Revision Sheets",
+            Eyebrow: "EVERYTHING YOU NEED ON ONE PAGE",
             Description: "Exam-focused notes and revision sheets.",
             Category: "Self-study",
             Flow: "RESOURCE_LIBRARY",
@@ -220,6 +226,7 @@ public sealed class CatalogueController : ControllerBase
         return new ServiceResponse(
             Id: serviceId,
             Name: name,
+            Eyebrow: ReadString(item, "eyebrow") ?? string.Empty,
             Description: ReadString(item, "description") ?? string.Empty,
             Category: ReadString(item, "category") ?? "Tutoring",
             Flow: ReadString(item, "flow") ?? "SUBJECT_LEVEL_TUTOR_SLOT",
@@ -296,6 +303,7 @@ public sealed class CatalogueController : ControllerBase
     public sealed record ServiceResponse(
         string Id,
         string Name,
+        string Eyebrow,
         string Description,
         string Category,
         string Flow,
