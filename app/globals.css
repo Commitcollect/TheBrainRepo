@@ -356,6 +356,21 @@ a {
   gap: 1rem;
 }
 
+.route-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
+.route-step-grid {
+  margin-top: 2rem;
+}
+
+.route-step-panel {
+  min-height: 12rem;
+}
+
 .flow-panel {
   min-height: 15rem;
   background: var(--surface);
@@ -414,6 +429,41 @@ a {
 
 .left-align {
   justify-content: flex-start;
+}
+
+.subject-route-list,
+.tutor-route-list {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.subject-route-card {
+  min-height: 8rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: center;
+}
+
+.subject-route-card span {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.subject-route-card h2 {
+  margin-bottom: 0;
+}
+
+.tutor-route-card {
+  min-height: 5rem;
+  text-decoration: none;
+}
+
+.booking-calendar-panel {
+  min-height: 24rem;
 }
 
 .slot-grid {
@@ -726,8 +776,11 @@ a {
   background: var(--bg);
   color: var(--text);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
   font-weight: 800;
   padding: 0 0.85rem;
+  text-decoration: none;
 }
 
 .level-button:hover,
