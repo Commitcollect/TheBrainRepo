@@ -18,6 +18,7 @@ const serviceVisuals = {
 export default function HomePage() {
   const router = useRouter();
   const [user, setUser] = useState(null);
+  const [displayName, setDisplayName] = useState("");
   const [services, setServices] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [serviceError, setServiceError] = useState("");
@@ -41,6 +42,10 @@ export default function HomePage() {
             if (!cancelled && profile && !profile.isComplete) {
               router.replace("/onboarding");
               return;
+            }
+
+            if (!cancelled) {
+              setDisplayName(profile?.displayName || "");
             }
           }
 
@@ -103,7 +108,7 @@ export default function HomePage() {
         <div className="hero-actions">
           {loaded && user ? (
             <>
-              <span className="session-pill">Signed in as {user.email || user.userId}</span>
+              <span className="session-pill">Signed in as {displayName || user.email || user.userId}</span>
               <button className="secondary-button" onClick={() => signOut()}>
                 Sign out
               </button>

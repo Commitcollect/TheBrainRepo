@@ -63,9 +63,15 @@ public sealed class StudentProfileController : ControllerBase
             return Unauthorized();
         }
 
+        var displayName = request.DisplayName?.Trim();
         var school = request.School?.Trim();
         var yearLevel = request.YearLevel?.Trim();
         var subjects = NormalizeSubjects(request.Subjects);
+
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return BadRequest("Name is required.");
+        }
 
         if (string.IsNullOrWhiteSpace(school))
         {
@@ -95,6 +101,7 @@ public sealed class StudentProfileController : ControllerBase
         {
             ["#entityType"] = "entityType",
             ["#userId"] = "userId",
+            ["#displayName"] = "displayName",
             ["#school"] = "school",
             ["#yearLevel"] = "yearLevel",
             ["#subjects"] = "subjects",
@@ -107,6 +114,7 @@ public sealed class StudentProfileController : ControllerBase
         {
             [":entityType"] = new() { S = "StudentProfile" },
             [":userId"] = new() { S = session.UserId },
+            [":displayName"] = new() { S = displayName },
             [":school"] = new() { S = school },
             [":yearLevel"] = new() { S = yearLevel },
             [":subjects"] = new() { L = subjects.Select(ToSubjectAttribute).ToList() },
@@ -119,6 +127,7 @@ public sealed class StudentProfileController : ControllerBase
         {
             "#entityType = :entityType",
             "#userId = :userId",
+            "#displayName = :displayName",
             "#school = :school",
             "#yearLevel = :yearLevel",
             "#subjects = :subjects",
@@ -195,6 +204,7 @@ public sealed class StudentProfileController : ControllerBase
         IReadOnlyDictionary<string, AttributeValue>? item)
     {
         var email = ReadString(item, "email", "Email") ?? sessionEmail ?? string.Empty;
+        var displayName = ReadString(item, "displayName", "DisplayName");
         var school = ReadString(item, "school", "School");
         var yearLevel = ReadString(item, "yearLevel", "YearLevel");
         var subjects = ReadSubjects(item);
@@ -202,10 +212,12 @@ public sealed class StudentProfileController : ControllerBase
         return new StudentProfileResponse(
             UserId: userId,
             Email: email,
+            DisplayName: displayName,
             School: school,
             YearLevel: yearLevel,
             Subjects: subjects,
-            IsComplete: !string.IsNullOrWhiteSpace(school)
+            IsComplete: !string.IsNullOrWhiteSpace(displayName)
+                && !string.IsNullOrWhiteSpace(school)
                 && !string.IsNullOrWhiteSpace(yearLevel)
                 && subjects.Count > 0);
     }
@@ -296,6 +308,9 @@ public sealed class StudentProfileController : ControllerBase
 
     public sealed class UpdateStudentProfileRequest
     {
+        [JsonPropertyName("displayName")]
+        public string? DisplayName { get; init; }
+
         [JsonPropertyName("school")]
         public string? School { get; init; }
 
@@ -323,6 +338,7 @@ public sealed class StudentProfileController : ControllerBase
     public sealed record StudentProfileResponse(
         string UserId,
         string Email,
+        string? DisplayName,
         string? School,
         string? YearLevel,
         IReadOnlyList<StudentSubject> Subjects,

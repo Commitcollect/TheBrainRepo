@@ -63,6 +63,10 @@ export default function TutorProfilePage() {
       <div className="profile-card">
         <dl className="detail-list">
           <div>
+            <dt>Name</dt>
+            <dd>{profile?.displayName || "Not provided"}</dd>
+          </div>
+          <div>
             <dt>Email</dt>
             <dd>{profile?.email || "Not provided"}</dd>
           </div>

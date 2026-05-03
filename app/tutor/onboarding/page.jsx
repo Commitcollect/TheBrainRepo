@@ -21,6 +21,7 @@ const availabilityOptions = [
 export default function TutorOnboardingPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [availability, setAvailability] = useState([]);
   const [catalogueSubjects, setCatalogueSubjects] = useState([]);
   const [selectedSubjects, setSelectedSubjects] = useState([]);
@@ -54,6 +55,7 @@ export default function TutorOnboardingPage() {
       }
 
       setEmail(profile?.email || user.email || "");
+      setDisplayName(profile?.displayName || "");
       setAvailability(Array.isArray(profile?.availability) ? profile.availability : []);
       setSelectedSubjects(Array.isArray(profile?.subjects) ? profile.subjects : []);
       setCatalogueSubjects(Array.isArray(subjects) ? subjects : []);
@@ -113,6 +115,7 @@ export default function TutorOnboardingPage() {
 
     try {
       const profile = await updateTutorProfile({
+        displayName,
         availability,
         subjects: selectedSubjects,
       });
@@ -152,6 +155,17 @@ export default function TutorOnboardingPage() {
         <label className="field">
           <span>Email</span>
           <input type="email" value={email} readOnly />
+        </label>
+
+        <label className="field">
+          <span>Name</span>
+          <input
+            type="text"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            placeholder="Tutor name"
+            required
+          />
         </label>
 
         <section className="subject-picker">

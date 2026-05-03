@@ -59,7 +59,7 @@ public sealed class TutorsController : ControllerBase
             .Where(tutor => tutor is not null)
             .Cast<TutorResponse>()
             .Where(tutor => MatchesSubject(tutor, normalizedSubjectId, normalizedLevel))
-            .OrderBy(tutor => tutor.Email)
+            .OrderBy(tutor => tutor.DisplayName ?? tutor.Email)
             .ToArray();
 
         return Ok(new TutorsResponse(tutors));
@@ -93,6 +93,7 @@ public sealed class TutorsController : ControllerBase
         return new TutorResponse(
             UserId: userId,
             Email: ReadString(item, "email") ?? string.Empty,
+            DisplayName: ReadString(item, "displayName"),
             Subjects: ReadSubjects(item),
             Availability: ReadStringList(item, "availability"));
     }
@@ -155,6 +156,7 @@ public sealed class TutorsController : ControllerBase
     public sealed record TutorResponse(
         string UserId,
         string Email,
+        string? DisplayName,
         IReadOnlyList<TutorSubjectResponse> Subjects,
         IReadOnlyList<string> Availability);
 

@@ -61,8 +61,14 @@ public sealed class TutorProfileController : ControllerBase
             return Unauthorized();
         }
 
+        var displayName = request.DisplayName?.Trim();
         var availability = NormalizeAvailability(request.Availability);
         var subjects = NormalizeSubjects(request.Subjects);
+
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return BadRequest("Name is required.");
+        }
 
         if (availability.Count == 0)
         {
@@ -87,6 +93,7 @@ public sealed class TutorProfileController : ControllerBase
         {
             ["#entityType"] = "entityType",
             ["#userId"] = "userId",
+            ["#displayName"] = "displayName",
             ["#availability"] = "availability",
             ["#subjects"] = "subjects",
             ["#updatedAtUtc"] = "updatedAtUtc",
@@ -98,6 +105,7 @@ public sealed class TutorProfileController : ControllerBase
         {
             [":entityType"] = new() { S = "TutorProfile" },
             [":userId"] = new() { S = session.UserId },
+            [":displayName"] = new() { S = displayName },
             [":availability"] = new() { L = availability.Select(value => new AttributeValue { S = value }).ToList() },
             [":subjects"] = new() { L = subjects.Select(ToSubjectAttribute).ToList() },
             [":updatedAtUtc"] = new() { N = now.ToString() },
@@ -109,6 +117,7 @@ public sealed class TutorProfileController : ControllerBase
         {
             "#entityType = :entityType",
             "#userId = :userId",
+            "#displayName = :displayName",
             "#availability = :availability",
             "#subjects = :subjects",
             "#updatedAtUtc = :updatedAtUtc",
@@ -231,15 +240,17 @@ public sealed class TutorProfileController : ControllerBase
         IReadOnlyDictionary<string, AttributeValue>? item)
     {
         var email = ReadString(item, "email", "Email") ?? sessionEmail ?? string.Empty;
+        var displayName = ReadString(item, "displayName", "DisplayName");
         var availability = ReadStringList(item, "availability");
         var subjects = ReadSubjects(item);
 
         return new TutorProfileResponse(
             UserId: userId,
             Email: email,
+            DisplayName: displayName,
             Availability: availability,
             Subjects: subjects,
-            IsComplete: availability.Count > 0 && subjects.Count > 0);
+            IsComplete: !string.IsNullOrWhiteSpace(displayName) && availability.Count > 0 && subjects.Count > 0);
     }
 
     private static List<string> NormalizeAvailability(IReadOnlyList<string>? availability)
@@ -432,6 +443,9 @@ public sealed class TutorProfileController : ControllerBase
 
     public sealed class UpdateTutorProfileRequest
     {
+        [JsonPropertyName("displayName")]
+        public string? DisplayName { get; init; }
+
         [JsonPropertyName("availability")]
         public IReadOnlyList<string>? Availability { get; init; }
 
@@ -462,6 +476,7 @@ public sealed class TutorProfileController : ControllerBase
     public sealed record TutorProfileResponse(
         string UserId,
         string Email,
+        string? DisplayName,
         IReadOnlyList<string> Availability,
         IReadOnlyList<TutorSubject> Subjects,
         bool IsComplete);

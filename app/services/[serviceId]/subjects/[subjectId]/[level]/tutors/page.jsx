@@ -102,7 +102,7 @@ export default function TutorsForSubjectPage() {
               href={`/services/${service.id}/subjects/${encodeURIComponent(subjectId)}/${encodeURIComponent(level)}/tutors/${encodeURIComponent(tutor.userId)}/book`}
               key={tutor.userId}
             >
-              <span>{tutor.email || "Tutor"}</span>
+              <span>{getTutorLabel(tutor)}</span>
               <small>{formatTutorSubjects(tutor.subjects)}</small>
             </Link>
           ))}
@@ -114,4 +114,8 @@ export default function TutorsForSubjectPage() {
 
 function formatTutorSubjects(subjects = []) {
   return subjects.map((subject) => `${subject.name} ${subject.level}`).join(", ");
+}
+
+function getTutorLabel(tutor) {
+  return tutor.displayName || tutor.email || "Tutor";
 }

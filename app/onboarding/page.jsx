@@ -20,6 +20,7 @@ const yearLevels = [
 export default function OnboardingPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [school, setSchool] = useState("");
   const [yearLevel, setYearLevel] = useState("");
   const [catalogueSubjects, setCatalogueSubjects] = useState([]);
@@ -53,6 +54,7 @@ export default function OnboardingPage() {
       }
 
       setEmail(profile?.email || user.email || "");
+      setDisplayName(profile?.displayName || "");
       setSchool(profile?.school || "");
       setYearLevel(profile?.yearLevel || "");
       setSelectedSubjects(Array.isArray(profile?.subjects) ? profile.subjects : []);
@@ -99,6 +101,7 @@ export default function OnboardingPage() {
 
     try {
       const profile = await updateStudentProfile({
+        displayName,
         school,
         yearLevel,
         subjects: selectedSubjects,
@@ -139,6 +142,17 @@ export default function OnboardingPage() {
         <label className="field">
           <span>Email</span>
           <input type="email" value={email} readOnly />
+        </label>
+
+        <label className="field">
+          <span>Name</span>
+          <input
+            type="text"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            placeholder="Your name"
+            required
+          />
         </label>
 
         <label className="field">

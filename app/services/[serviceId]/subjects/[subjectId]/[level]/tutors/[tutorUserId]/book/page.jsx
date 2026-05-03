@@ -195,7 +195,7 @@ export default function BookTutorSlotPage() {
         </Link>
         <p className="eyebrow">Book slot</p>
         <h1>{subject?.name || subjectId} {level}</h1>
-        <p>{tutor?.email ? `Choose a time with ${tutor.email}.` : "Choose an available time with this tutor."}</p>
+        <p>{tutor ? `Choose a time with ${getTutorLabel(tutor)}.` : "Choose an available time with this tutor."}</p>
       </header>
 
       <section className="flow-panel booking-calendar-panel">
@@ -349,4 +349,8 @@ function formatSlotTime(value) {
     minute: "2-digit",
     timeZone,
   }).format(new Date(value));
+}
+
+function getTutorLabel(tutor) {
+  return tutor.displayName || tutor.email || "Tutor";
 }
