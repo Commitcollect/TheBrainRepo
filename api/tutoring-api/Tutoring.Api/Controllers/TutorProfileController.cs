@@ -2,6 +2,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using TutoringApi.Configuration;
 using TutoringApi.Helpers;
@@ -14,6 +15,8 @@ namespace TutoringApi.Controllers;
 public sealed class TutorProfileController : ControllerBase
 {
     private const string ProfileSk = "PROFILE";
+    private const string AvailabilitySk = "AVAILABILITY";
+    private const string DefaultTimezone = "Australia/Sydney";
 
     private readonly IAmazonDynamoDB _dynamoDb;
     private readonly DynamoDbOptions _dynamoDbOptions;
@@ -136,8 +139,50 @@ public sealed class TutorProfileController : ControllerBase
             ExpressionAttributeValues = expressionValues
         }, cancellationToken);
 
+        await UpsertSchedulingAvailabilityAsync(
+            session.UserId,
+            availability,
+            now,
+            cancellationToken);
+
         var item = await GetProfileItemAsync(session.UserId, cancellationToken);
         return Ok(ToResponse(session.UserId, session.Email, item));
+    }
+
+    private async Task UpsertSchedulingAvailabilityAsync(
+        string tutorUserId,
+        IReadOnlyList<string> availability,
+        long updatedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var tableName = ResolveSchedulingTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot update tutor scheduling availability because DynamoDb:SchedulingTableName is missing.");
+            throw new InvalidOperationException("Missing required configuration: DynamoDb:SchedulingTableName");
+        }
+
+        var blocks = BuildSchedulingBlocks(availability);
+        if (blocks.Count == 0)
+        {
+            return;
+        }
+
+        await _dynamoDb.PutItemAsync(new PutItemRequest
+        {
+            TableName = tableName,
+            Item = new Dictionary<string, AttributeValue>
+            {
+                ["PK"] = new() { S = BuildTutorSchedulingPk(tutorUserId) },
+                ["SK"] = new() { S = AvailabilitySk },
+                ["entityType"] = new() { S = "TutorAvailability" },
+                ["tutorUserId"] = new() { S = tutorUserId },
+                ["source"] = new() { S = "TutorProfileAvailability" },
+                ["blocks"] = new() { L = blocks.Select(ToAvailabilityBlockAttribute).ToList() },
+                ["updatedAtUtc"] = new() { N = updatedAtUtc.ToString(CultureInfo.InvariantCulture) },
+                ["updatedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(updatedAtUtc) }
+            }
+        }, cancellationToken);
     }
 
     private async Task<Dictionary<string, AttributeValue>?> GetProfileItemAsync(
@@ -164,6 +209,11 @@ public sealed class TutorProfileController : ControllerBase
     private string ResolveTutorsTableName()
     {
         return _dynamoDbOptions.TutorsTableName ?? string.Empty;
+    }
+
+    private string ResolveSchedulingTableName()
+    {
+        return _dynamoDbOptions.SchedulingTableName ?? string.Empty;
     }
 
     private static Dictionary<string, AttributeValue> BuildProfileKey(string userId)
@@ -204,6 +254,72 @@ public sealed class TutorProfileController : ControllerBase
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static IReadOnlyList<AvailabilityBlock> BuildSchedulingBlocks(IReadOnlyList<string> availability)
+    {
+        var options = availability.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var blocks = new List<AvailabilityBlock>();
+
+        if (options.Contains("Weekday mornings"))
+        {
+            blocks.AddRange(BuildWeekdayBlocks("08:00", "12:00"));
+        }
+
+        if (options.Contains("Weekday afternoons"))
+        {
+            blocks.AddRange(BuildWeekdayBlocks("12:00", "17:00"));
+        }
+
+        if (options.Contains("Weekday evenings"))
+        {
+            blocks.AddRange(BuildWeekdayBlocks("17:00", "21:00"));
+        }
+
+        if (options.Contains("Saturday"))
+        {
+            blocks.Add(new AvailabilityBlock("SATURDAY", "10:00", "16:00", DefaultTimezone));
+        }
+
+        if (options.Contains("Sunday"))
+        {
+            blocks.Add(new AvailabilityBlock("SUNDAY", "10:00", "16:00", DefaultTimezone));
+        }
+
+        if (options.Contains("School holidays"))
+        {
+            blocks.AddRange(BuildWeekdayBlocks("10:00", "16:00"));
+        }
+
+        return blocks
+            .DistinctBy(block => $"{block.DayOfWeek}:{block.StartTime}:{block.EndTime}:{block.Timezone}")
+            .ToArray();
+    }
+
+    private static IReadOnlyList<AvailabilityBlock> BuildWeekdayBlocks(string startTime, string endTime)
+    {
+        return
+        [
+            new("MONDAY", startTime, endTime, DefaultTimezone),
+            new("TUESDAY", startTime, endTime, DefaultTimezone),
+            new("WEDNESDAY", startTime, endTime, DefaultTimezone),
+            new("THURSDAY", startTime, endTime, DefaultTimezone),
+            new("FRIDAY", startTime, endTime, DefaultTimezone)
+        ];
+    }
+
+    private static AttributeValue ToAvailabilityBlockAttribute(AvailabilityBlock block)
+    {
+        return new AttributeValue
+        {
+            M = new Dictionary<string, AttributeValue>
+            {
+                ["dayOfWeek"] = new() { S = block.DayOfWeek },
+                ["startTime"] = new() { S = block.StartTime },
+                ["endTime"] = new() { S = block.EndTime },
+                ["timezone"] = new() { S = block.Timezone }
+            }
+        };
     }
 
     private static List<TutorSubject> NormalizeSubjects(IReadOnlyList<TutorSubjectRequest>? subjects)
@@ -309,6 +425,11 @@ public sealed class TutorProfileController : ControllerBase
         return $"USER#{userId}";
     }
 
+    private static string BuildTutorSchedulingPk(string userId)
+    {
+        return $"TUTOR#{userId}";
+    }
+
     public sealed class UpdateTutorProfileRequest
     {
         [JsonPropertyName("availability")]
@@ -331,6 +452,12 @@ public sealed class TutorProfileController : ControllerBase
     }
 
     public sealed record TutorSubject(string SubjectId, string Name, string Level);
+
+    private sealed record AvailabilityBlock(
+        string DayOfWeek,
+        string StartTime,
+        string EndTime,
+        string Timezone);
 
     public sealed record TutorProfileResponse(
         string UserId,
