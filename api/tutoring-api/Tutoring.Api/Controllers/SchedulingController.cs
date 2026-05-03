@@ -463,6 +463,7 @@ public sealed class SchedulingController : ControllerBase
         }
 
         return slots
+            .DistinctBy(slot => slot.StartAtUtc)
             .OrderBy(slot => slot.StartAtUtc)
             .ToArray();
     }

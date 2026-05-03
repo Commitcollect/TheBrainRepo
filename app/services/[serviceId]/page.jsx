@@ -21,6 +21,7 @@ export default function ServiceDetailPage() {
   const [tutors, setTutors] = useState([]);
   const [selectedTutor, setSelectedTutor] = useState(null);
   const [slots, setSlots] = useState([]);
+  const [selectedSlotDay, setSelectedSlotDay] = useState("");
   const [loading, setLoading] = useState(true);
   const [tutorsLoading, setTutorsLoading] = useState(false);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -114,10 +115,12 @@ export default function ServiceDetailPage() {
     async function loadSlots() {
       if (!selectedTutor || !service?.isBookable) {
         setSlots([]);
+        setSelectedSlotDay("");
         return;
       }
 
       setSlots([]);
+      setSelectedSlotDay("");
       setSlotsLoading(true);
       setError("");
       setMessage("");
@@ -129,7 +132,9 @@ export default function ServiceDetailPage() {
         });
 
         if (!cancelled) {
-          setSlots(result.slots || []);
+          const nextSlots = result.slots || [];
+          setSlots(nextSlots);
+          setSelectedSlotDay(getSlotDayKey(nextSlots[0]?.startAtUtc));
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -152,6 +157,11 @@ export default function ServiceDetailPage() {
   const selectedSubject = useMemo(
     () => subjects.find((subject) => subject.id === selectedSubjectId),
     [selectedSubjectId, subjects],
+  );
+  const slotDays = useMemo(() => buildSlotDays(slots), [slots]);
+  const visibleSlots = useMemo(
+    () => slots.filter((slot) => !selectedSlotDay || getSlotDayKey(slot.startAtUtc) === selectedSlotDay),
+    [selectedSlotDay, slots],
   );
 
   async function handleBook(slot) {
@@ -178,9 +188,15 @@ export default function ServiceDetailPage() {
       }
 
       setMessage("Booking request created.");
-      setSlots((currentSlots) =>
-        currentSlots.filter((currentSlot) => currentSlot.startAtUtc !== slot.startAtUtc),
-      );
+      setSlots((currentSlots) => {
+        const nextSlots = currentSlots.filter((currentSlot) => currentSlot.startAtUtc !== slot.startAtUtc);
+
+        if (!nextSlots.some((currentSlot) => getSlotDayKey(currentSlot.startAtUtc) === selectedSlotDay)) {
+          setSelectedSlotDay(getSlotDayKey(nextSlots[0]?.startAtUtc));
+        }
+
+        return nextSlots;
+      });
     } catch (bookError) {
       setError(bookError.message || "Could not create booking.");
     }
@@ -286,10 +302,24 @@ export default function ServiceDetailPage() {
             {!slotsLoading && selectedTutor && slots.length === 0 ? (
               <p className="profile-muted">No open slots for this tutor right now.</p>
             ) : null}
+            {slotDays.length > 0 ? (
+              <div className="day-picker" aria-label="Available days">
+                {slotDays.map((day) => (
+                  <button
+                    className={`day-button ${selectedSlotDay === day.key ? "selected" : ""}`}
+                    key={day.key}
+                    onClick={() => setSelectedSlotDay(day.key)}
+                    type="button"
+                  >
+                    <span>{day.label}</span>
+                    <small>{day.count} slots</small>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="slot-grid">
-              {slots.slice(0, 12).map((slot) => (
+              {visibleSlots.map((slot) => (
                 <button className="slot-button" key={slot.startAtUtc} onClick={() => handleBook(slot)}>
-                  <span>{formatSlotDate(slot.startAtUtc)}</span>
                   <strong>{formatSlotTime(slot.startAtUtc)}</strong>
                 </button>
               ))}
@@ -316,6 +346,30 @@ function StepPanel({ step, title, children }) {
 
 function formatTutorSubjects(subjects = []) {
   return subjects.map((subject) => `${subject.name} ${subject.level}`).join(", ");
+}
+
+function buildSlotDays(slots) {
+  const days = new Map();
+
+  for (const slot of slots) {
+    const key = getSlotDayKey(slot.startAtUtc);
+    if (!key) {
+      continue;
+    }
+
+    const current = days.get(key);
+    days.set(key, {
+      key,
+      label: formatSlotDate(slot.startAtUtc),
+      count: current ? current.count + 1 : 1,
+    });
+  }
+
+  return Array.from(days.values());
+}
+
+function getSlotDayKey(value) {
+  return value ? new Date(value).toISOString().slice(0, 10) : "";
 }
 
 function formatSlotDate(value) {

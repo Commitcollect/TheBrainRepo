@@ -422,6 +422,40 @@ a {
   gap: 0.6rem;
 }
 
+.day-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.day-button {
+  min-height: 3rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.day-button:hover,
+.day-button.selected {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+}
+
+.day-button span {
+  font-weight: 850;
+}
+
+.day-button small {
+  color: var(--muted);
+}
+
 .slot-button {
   min-height: 4rem;
   border: 1px solid var(--border);
