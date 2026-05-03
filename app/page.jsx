@@ -151,10 +151,14 @@ function ServiceSection({ title, services }) {
               <p className="service-eyebrow">{service.eyebrow}</p>
               <p>{service.description}</p>
               <div className="service-card-footer">
-                <Link className="service-link" href={`/services/${service.id}`}>
+                <Link className="service-link" href={service.isBookable ? `/services/${service.id}/subjects` : `/services/${service.id}`}>
                   View service
                 </Link>
-                <Link className="service-arrow" href={`/services/${service.id}`} aria-label={`View ${service.name}`}>
+                <Link
+                  className="service-arrow"
+                  href={service.isBookable ? `/services/${service.id}/subjects` : `/services/${service.id}`}
+                  aria-label={`View ${service.name}`}
+                >
                   -&gt;
                 </Link>
               </div>

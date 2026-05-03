@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { getCatalogueService } from "@/lib/api";
 
 export default function ServiceDetailPage() {
   const { serviceId } = useParams();
+  const router = useRouter();
   const [service, setService] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -21,6 +22,11 @@ export default function ServiceDetailPage() {
       try {
         const nextService = await getCatalogueService(serviceId);
         if (!cancelled) {
+          if (nextService.isBookable) {
+            router.replace(`/services/${nextService.id}/subjects`);
+            return;
+          }
+
           setService(nextService);
         }
       } catch (loadError) {
@@ -41,7 +47,7 @@ export default function ServiceDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [serviceId]);
+  }, [router, serviceId]);
 
   if (loading) {
     return (
@@ -72,45 +78,14 @@ export default function ServiceDetailPage() {
         <h1>{service.name}</h1>
         <p>{service.description}</p>
         <div className="route-actions">
-          {service.isBookable ? (
-            <Link className="primary-button" href={`/services/${service.id}/subjects`}>
-              Choose subject
-            </Link>
-          ) : (
-            <button className="primary-button" type="button" disabled>
-              Coming soon
-            </button>
-          )}
+          <button className="primary-button" type="button" disabled>
+            Coming soon
+          </button>
           <Link className="secondary-button" href="/#services">
             View all services
           </Link>
         </div>
       </header>
-
-      <section className="flow-grid route-step-grid">
-        <StepPanel step="01" title="Service">
-          <p className="profile-muted">Start with the type of support you want.</p>
-        </StepPanel>
-        <StepPanel step="02" title="Subject">
-          <p className="profile-muted">Choose the IB subject and level.</p>
-        </StepPanel>
-        <StepPanel step="03" title="Tutor">
-          <p className="profile-muted">Pick a tutor who teaches that subject.</p>
-        </StepPanel>
-        <StepPanel step="04" title="Book slot">
-          <p className="profile-muted">Select an available time from their calendar.</p>
-        </StepPanel>
-      </section>
     </main>
-  );
-}
-
-function StepPanel({ step, title, children }) {
-  return (
-    <article className="flow-panel route-step-panel">
-      <span>{step}</span>
-      <h2>{title}</h2>
-      {children}
-    </article>
   );
 }
