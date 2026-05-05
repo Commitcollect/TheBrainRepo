@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { getStudentProfile } from "@/lib/api";
+import { getStudentProfile, getStudentTokenSummary } from "@/lib/api";
 import { getUser, signInWithEmail, signOut } from "@/lib/auth";
 
 export default function NavBar() {
   const pathname = usePathname();
   const [user, setUser] = useState(null);
+  const [tokenSummary, setTokenSummary] = useState(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -26,7 +27,13 @@ export default function NavBar() {
 
         if (nextUser || attempt === maxAttempts - 1) {
           if (nextUser) {
-            await getStudentProfile();
+            const [, nextTokenSummary] = await Promise.all([
+              getStudentProfile(),
+              getStudentTokenSummary().catch(() => null),
+            ]);
+            setTokenSummary(nextTokenSummary);
+          } else {
+            setTokenSummary(null);
           }
 
           setUser(nextUser);
@@ -39,9 +46,11 @@ export default function NavBar() {
     }
 
     loadUser();
+    window.addEventListener("tokens:updated", loadUser);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("tokens:updated", loadUser);
     };
   }, [pathname]);
 
@@ -57,6 +66,9 @@ export default function NavBar() {
           {loaded && user ? (
             <>
               <span className="nav-email">{user.email || "Signed in"}</span>
+              <span className="token-counter" title={`${tokenSummary?.heldTokens || 0} tokens held`}>
+                {tokenSummary?.availableTokens ?? 0} tokens
+              </span>
               <Link className="text-button" href="/profile">
                 Student
               </Link>

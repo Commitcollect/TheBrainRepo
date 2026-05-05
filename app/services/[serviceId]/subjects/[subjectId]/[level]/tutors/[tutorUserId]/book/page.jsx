@@ -154,6 +154,7 @@ export default function BookTutorSlotPage() {
       }
 
       setMessage("Booking request created.");
+      window.dispatchEvent(new Event("tokens:updated"));
       setSlots((currentSlots) => {
         const nextSlots = currentSlots.filter((currentSlot) => currentSlot.startAtUtc !== slot.startAtUtc);
 

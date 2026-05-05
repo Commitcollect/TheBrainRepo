@@ -264,9 +264,11 @@ public sealed class SchedulingController : ControllerBase
         }
 
         var currentStatus = ReadString(bookingItem, "status");
-        if (!string.Equals(currentStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
+        var tokenStatus = ReadString(bookingItem, "tokenStatus");
+        if (!string.Equals(currentStatus, "TOKEN_HELD", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(tokenStatus, "HELD", StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict("Only pending bookings can be confirmed or declined.");
+            return Conflict("Only token-held booking requests can be confirmed or declined.");
         }
 
         var updated = await UpdateBookingStatusAsync(bookingItem, status, cancellationToken);
@@ -647,6 +649,34 @@ public sealed class SchedulingController : ControllerBase
         var slotSk = BuildSlotSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty);
         var now = DateTimeUtc.NowUnixSeconds();
 
+        if (string.Equals(status, "DECLINED", StringComparison.OrdinalIgnoreCase))
+        {
+            var releaseLedgerEntryId = Guid.NewGuid().ToString("N");
+            var declineTransactItems = BuildBookingStateUpdateWrites(tableName, tutorPk, studentPk, bookingSk, "DECLINED", "RELEASED", null, releaseLedgerEntryId, null, now);
+            declineTransactItems.Add(new TransactWriteItem
+            {
+                Delete = new Delete
+                {
+                    TableName = tableName,
+                    Key = BuildKey(tutorPk, slotSk)
+                }
+            });
+            declineTransactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+
+            await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
+            {
+                TransactItems = declineTransactItems
+            }, cancellationToken);
+
+            var declined = CloneAttributes(bookingItem);
+            declined["status"] = new AttributeValue { S = "DECLINED" };
+            declined["tokenStatus"] = new AttributeValue { S = "RELEASED" };
+            declined["tokenReleaseLedgerEntryId"] = new AttributeValue { S = releaseLedgerEntryId };
+            declined["respondedAtUtc"] = new AttributeValue { N = now.ToString(CultureInfo.InvariantCulture) };
+            declined["respondedAtUtcIso"] = new AttributeValue { S = DateTimeUtc.ToIsoUtc(now) };
+            return ToBookingResponse(declined);
+        }
+
         var expressionNames = new Dictionary<string, string>
         {
             ["#status"] = "status",
@@ -657,7 +687,8 @@ public sealed class SchedulingController : ControllerBase
         {
             [":status"] = new() { S = status },
             [":respondedAtUtc"] = new() { N = now.ToString(CultureInfo.InvariantCulture) },
-            [":respondedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) }
+            [":respondedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) },
+            [":held"] = new() { S = "HELD" }
         };
 
         var transactItems = new List<TransactWriteItem>
@@ -669,6 +700,7 @@ public sealed class SchedulingController : ControllerBase
                     TableName = tableName,
                     Key = BuildKey(tutorPk, bookingSk),
                     UpdateExpression = "SET #status = :status, #respondedAtUtc = :respondedAtUtc, #respondedAtUtcIso = :respondedAtUtcIso",
+                    ConditionExpression = "tokenStatus = :held",
                     ExpressionAttributeNames = expressionNames,
                     ExpressionAttributeValues = expressionValues
                 }
@@ -680,23 +712,12 @@ public sealed class SchedulingController : ControllerBase
                     TableName = tableName,
                     Key = BuildKey(studentPk, bookingSk),
                     UpdateExpression = "SET #status = :status, #respondedAtUtc = :respondedAtUtc, #respondedAtUtcIso = :respondedAtUtcIso",
+                    ConditionExpression = "tokenStatus = :held",
                     ExpressionAttributeNames = expressionNames,
                     ExpressionAttributeValues = expressionValues
                 }
             }
         };
-
-        if (string.Equals(status, "DECLINED", StringComparison.OrdinalIgnoreCase))
-        {
-            transactItems.Add(new TransactWriteItem
-            {
-                Delete = new Delete
-                {
-                    TableName = tableName,
-                    Key = BuildKey(tutorPk, slotSk)
-                }
-            });
-        }
 
         await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
         {

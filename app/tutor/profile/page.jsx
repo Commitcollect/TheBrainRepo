@@ -148,7 +148,7 @@ export default function TutorProfilePage() {
         ) : (
           <div className="booking-list">
             {bookings.map((booking) => {
-              const isPending = booking.status === "PENDING";
+              const isPending = booking.status === "TOKEN_HELD";
               const isUpdating = updatingBookingId === booking.bookingId;
 
               return (
@@ -157,6 +157,9 @@ export default function TutorProfilePage() {
                     <h3>{booking.subjectName || booking.subjectId} {booking.level}</h3>
                     <p>{formatBookingTime(booking.startAtUtc, booking.endAtUtc)}</p>
                     <p>{booking.studentDisplayName || booking.studentEmail || "Student"}</p>
+                    {booking.studentTokenPrice ? (
+                      <p>{booking.studentTokenPrice} tokens held</p>
+                    ) : null}
                   </div>
                   <div>
                     <span className="booking-status">{booking.status || "Booked"}</span>
