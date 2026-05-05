@@ -1042,22 +1042,22 @@ public sealed class SchedulingController : ControllerBase
 
     private static AttributeValue CloneAttribute(AttributeValue value)
     {
-        if (value.S is not null)
+        if (!string.IsNullOrEmpty(value.S))
         {
             return new AttributeValue { S = value.S };
         }
 
-        if (value.N is not null)
+        if (!string.IsNullOrEmpty(value.N))
         {
             return new AttributeValue { N = value.N };
         }
 
-        if (value.L is not null)
+        if (value.L is { Count: > 0 })
         {
             return new AttributeValue { L = value.L.Select(CloneAttribute).ToList() };
         }
 
-        if (value.M is not null)
+        if (value.M is { Count: > 0 })
         {
             return new AttributeValue
             {
@@ -1065,9 +1065,9 @@ public sealed class SchedulingController : ControllerBase
             };
         }
 
-        if (value.BOOL)
+        if (value.IsBOOLSet)
         {
-            return new AttributeValue { BOOL = true };
+            return new AttributeValue { BOOL = value.BOOL };
         }
 
         if (value.NULL)
