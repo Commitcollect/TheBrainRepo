@@ -177,16 +177,25 @@ public sealed class SchedulingController : ControllerBase
             return BadRequest("startAtUtc must be in the future.");
         }
 
-        var booking = await TryCreateBookingAsync(
-            session,
-            request.TutorUserId.Trim(),
-            request.SubjectId.Trim(),
-            request.SubjectName?.Trim(),
-            request.Level.Trim().ToUpperInvariant(),
-            sessionType,
-            startAtUtc,
-            duration,
-            cancellationToken);
+        BookingResponse? booking;
+        try
+        {
+            booking = await TryCreateBookingAsync(
+                session,
+                request.TutorUserId.Trim(),
+                request.SubjectId.Trim(),
+                request.SubjectName?.Trim(),
+                request.Level.Trim().ToUpperInvariant(),
+                sessionType,
+                startAtUtc,
+                duration,
+                cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Booking rejected before token hold could be created.");
+            return Conflict(ex.Message);
+        }
 
         if (booking is null)
         {
