@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getStudentBookings, getStudentProfile, getTutors } from "@/lib/api";
+import { cancelBooking, getStudentBookings, getStudentProfile, getTutors } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 
 export default function ProfilePage() {
@@ -12,6 +12,7 @@ export default function ProfilePage() {
   const [bookings, setBookings] = useState([]);
   const [tutorsById, setTutorsById] = useState({});
   const [bookingsError, setBookingsError] = useState("");
+  const [updatingBookingId, setUpdatingBookingId] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -56,6 +57,36 @@ export default function ProfilePage() {
       cancelled = true;
     };
   }, [router]);
+
+  async function handleCancelBooking(booking) {
+    const refundPercent = isLateCancellation(booking.startAtUtc) ? "80%" : "100%";
+    const ok = window.confirm(`Cancel this booking? You will receive a ${refundPercent} token refund.`);
+    if (!ok) {
+      return;
+    }
+
+    setUpdatingBookingId(booking.bookingId);
+    setBookingsError("");
+
+    try {
+      const result = await cancelBooking({ bookingId: booking.bookingId });
+      if (!result) {
+        router.replace("/auth/login");
+        return;
+      }
+
+      setBookings((current) => current.map((item) => (
+        item.bookingId === booking.bookingId
+          ? { ...item, status: result.status, tokenStatus: result.tokenStatus }
+          : item
+      )));
+      window.dispatchEvent(new Event("tokens:updated"));
+    } catch (error) {
+      setBookingsError(error?.message || "Could not cancel booking.");
+    } finally {
+      setUpdatingBookingId("");
+    }
+  }
 
   if (loading) {
     return (
@@ -129,23 +160,44 @@ export default function ProfilePage() {
           <p className="profile-muted">No sessions booked yet.</p>
         ) : (
           <div className="booking-list">
-            {bookings.map((booking) => (
-              <article className="booking-row" key={booking.bookingId}>
-                <div>
-                  <h3>{booking.subjectName || booking.subjectId} {booking.level}</h3>
-                  <p>{formatBookingTime(booking.startAtUtc, booking.endAtUtc)}</p>
-                </div>
-                <div>
-                  <span className="booking-tutor">{getTutorName(booking.tutorUserId, tutorsById)}</span>
-                  <span className="booking-status">{booking.status || "Booked"}</span>
-                </div>
-              </article>
-            ))}
+            {bookings.map((booking) => {
+              const canCancel = booking.status === "TOKEN_HELD" || booking.status === "CONFIRMED";
+              const isUpdating = updatingBookingId === booking.bookingId;
+              const actionLabel = booking.status === "TOKEN_HELD" ? "Remove request" : "Cancel session";
+
+              return (
+                <article className="booking-row" key={booking.bookingId}>
+                  <div>
+                    <h3>{booking.subjectName || booking.subjectId} {booking.level}</h3>
+                    <p>{formatBookingTime(booking.startAtUtc, booking.endAtUtc)}</p>
+                    {booking.studentTokenPrice ? <p>{booking.studentTokenPrice} tokens held</p> : null}
+                  </div>
+                  <div>
+                    <span className="booking-tutor">{getTutorName(booking.tutorUserId, tutorsById)}</span>
+                    <span className="booking-status">{booking.status || "Booked"}</span>
+                    {canCancel ? (
+                      <button className="secondary-button compact-button" disabled={isUpdating} onClick={() => handleCancelBooking(booking)} type="button">
+                        {isUpdating ? "Cancelling..." : actionLabel}
+                      </button>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
     </section>
   );
+}
+
+function isLateCancellation(startAtUtc) {
+  if (!startAtUtc) {
+    return false;
+  }
+
+  const start = new Date(startAtUtc).getTime();
+  return start - Date.now() < 12 * 60 * 60 * 1000;
 }
 
 function buildTutorMap(tutors = []) {

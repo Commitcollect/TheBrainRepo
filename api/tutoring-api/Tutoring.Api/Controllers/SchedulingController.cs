@@ -357,7 +357,7 @@ public sealed class SchedulingController : ControllerBase
         {
             var tokenStatus = ReadString(bookingItem, "tokenStatus") ?? string.Empty;
             var returned = string.Equals(tokenStatus, "RELEASED", StringComparison.OrdinalIgnoreCase) ? ReadInt(bookingItem, "studentTokenPrice") : 0;
-            return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", tokenStatus, returned));
+            return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", tokenStatus, returned, 0));
         }
 
         if (string.Equals(ReadString(bookingItem, "status"), "COMPLETED", StringComparison.OrdinalIgnoreCase)
@@ -369,6 +369,8 @@ public sealed class SchedulingController : ControllerBase
         var tableName = ResolveSchedulingTableName();
         var now = DateTimeUtc.NowUnixSeconds();
         var releaseLedgerEntryId = Guid.NewGuid().ToString("N");
+        var tokenPrice = ReadInt(bookingItem, "studentTokenPrice");
+        var refundTokens = CalculateCancellationRefundTokens(bookingItem, DateTimeOffset.UtcNow);
         var tutorPk = BuildTutorPk(ReadString(bookingItem, "tutorUserId") ?? string.Empty);
         var studentPk = BuildStudentPk(session.UserId);
         var bookingSk = ReadString(bookingItem, "SK") ?? BuildBookingSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty, bookingId);
@@ -376,11 +378,11 @@ public sealed class SchedulingController : ControllerBase
 
         var transactItems = BuildBookingStateUpdateWrites(tableName, tutorPk, studentPk, bookingSk, "CANCELLED", "RELEASED", null, releaseLedgerEntryId, null, now);
         transactItems.Add(new TransactWriteItem { Delete = new Delete { TableName = tableName, Key = BuildKey(tutorPk, slotSk) } });
-        transactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+        transactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now), refundTokens));
 
         await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = transactItems }, cancellationToken);
 
-        return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", "RELEASED", ReadInt(bookingItem, "studentTokenPrice")));
+        return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", "RELEASED", refundTokens, tokenPrice - refundTokens));
     }
 
     private async Task<BookingResponse?> TryCreateBookingAsync(
@@ -514,6 +516,28 @@ public sealed class SchedulingController : ControllerBase
         }
 
         return ToBookingResponse(tutorBooking);
+    }
+
+    private static int CalculateCancellationRefundTokens(
+        IReadOnlyDictionary<string, AttributeValue> bookingItem,
+        DateTimeOffset nowUtc)
+    {
+        var tokenPrice = ReadInt(bookingItem, "studentTokenPrice");
+        if (tokenPrice <= 0)
+        {
+            return 0;
+        }
+
+        var startAtUtc = DateTimeOffset.Parse(
+            ReadString(bookingItem, "startAtUtc") ?? DateTimeOffset.MinValue.ToString("O", CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture).ToUniversalTime();
+
+        if (startAtUtc - nowUtc.ToUniversalTime() < TimeSpan.FromHours(12))
+        {
+            return (int)Math.Floor(tokenPrice * 0.8m);
+        }
+
+        return tokenPrice;
     }
 
     private async Task<Dictionary<string, AttributeValue>?> FindBookingByIdAsync(
@@ -661,7 +685,7 @@ public sealed class SchedulingController : ControllerBase
                     Key = BuildKey(tutorPk, slotSk)
                 }
             });
-            declineTransactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+            declineTransactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now), ReadInt(bookingItem, "studentTokenPrice")));
 
             await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
             {

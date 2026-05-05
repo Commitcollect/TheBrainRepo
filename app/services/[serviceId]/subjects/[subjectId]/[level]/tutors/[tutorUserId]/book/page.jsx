@@ -30,6 +30,8 @@ export default function BookTutorSlotPage() {
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pendingSlot, setPendingSlot] = useState(null);
+  const [bookingLoading, setBookingLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,13 +132,15 @@ export default function BookTutorSlotPage() {
     [selectedSlotDay, slots],
   );
 
-  async function handleBook(slot) {
+  async function handleBook() {
+    const slot = pendingSlot;
     if (!service || !subject) {
       return;
     }
 
     setError("");
     setMessage("");
+    setBookingLoading(true);
 
     try {
       const booking = await createBooking({
@@ -154,6 +158,7 @@ export default function BookTutorSlotPage() {
       }
 
       setMessage("Booking request created.");
+      setPendingSlot(null);
       window.dispatchEvent(new Event("tokens:updated"));
       setSlots((currentSlots) => {
         const nextSlots = currentSlots.filter((currentSlot) => currentSlot.startAtUtc !== slot.startAtUtc);
@@ -166,6 +171,8 @@ export default function BookTutorSlotPage() {
       });
     } catch (bookError) {
       setError(bookError.message || "Could not create booking.");
+    } finally {
+      setBookingLoading(false);
     }
   }
 
@@ -240,13 +247,33 @@ export default function BookTutorSlotPage() {
 
         <div className="slot-grid">
           {visibleSlots.map((slot) => (
-            <button className="slot-button" key={slot.startAtUtc} onClick={() => handleBook(slot)} type="button">
+            <button className="slot-button" key={slot.startAtUtc} onClick={() => setPendingSlot(slot)} type="button">
               <span>{formatSlotDate(slot.startAtUtc)}</span>
               <strong>{formatSlotTimeRange(slot.startAtUtc, slot.endAtUtc)}</strong>
             </button>
           ))}
         </div>
       </section>
+
+      {pendingSlot ? (
+        <section className="confirmation-panel" aria-label="Confirm booking">
+          <div>
+            <p className="eyebrow">Confirm request</p>
+            <h2>{subject?.name || subjectId} {level}</h2>
+            <p>{formatSlotDate(pendingSlot.startAtUtc)}, {formatSlotTimeRange(pendingSlot.startAtUtc, pendingSlot.endAtUtc)}</p>
+            <p>{tutor ? `Tutor: ${getTutorLabel(tutor)}` : "Tutor selected"}</p>
+            <p>50 tokens will be held until the tutor responds.</p>
+          </div>
+          <div className="confirmation-actions">
+            <button className="secondary-button compact-button" disabled={bookingLoading} onClick={() => setPendingSlot(null)} type="button">
+              Back
+            </button>
+            <button className="primary-button compact-button" disabled={bookingLoading} onClick={() => handleBook()} type="button">
+              {bookingLoading ? "Sending..." : "Send request"}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {message ? <div className="success-message">{message}</div> : null}
       {error && service ? <div className="form-error">{error}</div> : null}

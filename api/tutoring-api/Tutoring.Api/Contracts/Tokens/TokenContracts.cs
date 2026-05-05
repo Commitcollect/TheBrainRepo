@@ -65,7 +65,8 @@ public sealed record CancelBookingTokenResponse(
     string BookingId,
     string Status,
     string TokenStatus,
-    int StudentTokensReturned);
+    int StudentTokensReturned,
+    int StudentTokensForfeited);
 
 public sealed record TutorEarningsSummaryResponse(
     string TutorId,

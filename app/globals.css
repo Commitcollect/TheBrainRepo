@@ -699,6 +699,36 @@ a {
   padding: 0 0.75rem;
 }
 
+.confirmation-panel {
+  width: min(100%, var(--max-width));
+  margin: 1rem auto 0;
+  padding: 1rem;
+  border: 1px solid rgba(15, 107, 95, 0.22);
+  border-radius: 8px;
+  background: var(--surface);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+
+.confirmation-panel h2 {
+  margin: 0.25rem 0;
+  font-size: 1.2rem;
+}
+
+.confirmation-panel p {
+  margin: 0.2rem 0;
+  color: var(--muted);
+}
+
+.confirmation-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .day-picker {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

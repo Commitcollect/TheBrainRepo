@@ -11,7 +11,7 @@ public interface IBookingTokenService
     IReadOnlyDictionary<string, AttributeValue> BuildPricingSnapshotAttributes(TutorSubjectPricing pricing, string holdLedgerEntryId);
     IReadOnlyList<TransactWriteItem> BuildHoldWrites(string studentId, string tutorId, string bookingId, TutorSubjectPricing pricing, string holdLedgerEntryId, DateTimeOffset now);
     IReadOnlyList<TransactWriteItem> BuildCaptureWrites(IReadOnlyDictionary<string, AttributeValue> bookingItem, string captureLedgerEntryId, string earningEntryId, DateTimeOffset now);
-    IReadOnlyList<TransactWriteItem> BuildReleaseWrites(IReadOnlyDictionary<string, AttributeValue> bookingItem, string releaseLedgerEntryId, DateTimeOffset now);
+    IReadOnlyList<TransactWriteItem> BuildReleaseWrites(IReadOnlyDictionary<string, AttributeValue> bookingItem, string releaseLedgerEntryId, DateTimeOffset now, int? refundTokenAmount = null);
 }
 
 public sealed class BookingTokenService : IBookingTokenService
@@ -145,14 +145,16 @@ public sealed class BookingTokenService : IBookingTokenService
         ];
     }
 
-    public IReadOnlyList<TransactWriteItem> BuildReleaseWrites(IReadOnlyDictionary<string, AttributeValue> bookingItem, string releaseLedgerEntryId, DateTimeOffset now)
+    public IReadOnlyList<TransactWriteItem> BuildReleaseWrites(IReadOnlyDictionary<string, AttributeValue> bookingItem, string releaseLedgerEntryId, DateTimeOffset now, int? refundTokenAmount = null)
     {
         var studentId = ReadString(bookingItem, "studentUserId") ?? string.Empty;
         var tutorId = ReadString(bookingItem, "tutorUserId") ?? string.Empty;
         var bookingId = ReadString(bookingItem, "bookingId") ?? string.Empty;
         var studentTokenPrice = ReadInt(bookingItem, "studentTokenPrice");
+        var refundTokens = Math.Clamp(refundTokenAmount ?? studentTokenPrice, 0, studentTokenPrice);
+        var forfeitedTokens = studentTokenPrice - refundTokens;
         var releaseEntry = new TokenLedgerEntry(releaseLedgerEntryId, studentId, tutorId, bookingId, TokenEntryTypes.BookingCancelRelease,
-            studentTokenPrice, TokenLedgerStatuses.Released, $"Token release for cancelled booking {bookingId}",
+            refundTokens, TokenLedgerStatuses.Released, $"Token release for cancelled booking {bookingId}",
             $"booking-cancel:{bookingId}", now, studentId, BuildContext(bookingItem));
 
         return
@@ -164,12 +166,14 @@ public sealed class BookingTokenService : IBookingTokenService
                 {
                     TableName = RequireTokenLedgerTableName(),
                     Key = Key(TokensRepositoryKeys.StudentPk(studentId), TokensRepositoryKeys.SummarySk()),
-                    UpdateExpression = "SET updatedAtUtc = :updatedAtUtc ADD availableTokens :price, heldTokens :negativePrice",
+                    UpdateExpression = "SET updatedAtUtc = :updatedAtUtc ADD availableTokens :refundTokens, heldTokens :negativePrice, lifetimeSpentTokens :forfeitedTokens",
                     ConditionExpression = "heldTokens >= :price",
                     ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                     {
                         [":updatedAtUtc"] = S(now.ToString("O", CultureInfo.InvariantCulture)),
                         [":price"] = N(studentTokenPrice),
+                        [":refundTokens"] = N(refundTokens),
+                        [":forfeitedTokens"] = N(forfeitedTokens),
                         [":negativePrice"] = N(-studentTokenPrice)
                     }
                 }
