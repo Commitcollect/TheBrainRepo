@@ -5,7 +5,9 @@ using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using TutoringApi.Configuration;
+using TutoringApi.Domain;
 using TutoringApi.Helpers;
+using TutoringApi.Repositories;
 using TutoringApi.Services;
 
 namespace TutoringApi.Controllers;
@@ -21,17 +23,20 @@ public sealed class TutorProfileController : ControllerBase
     private readonly IAmazonDynamoDB _dynamoDb;
     private readonly DynamoDbOptions _dynamoDbOptions;
     private readonly ISessionResolver _sessionResolver;
+    private readonly ITutorPricingRepository _tutorPricingRepository;
     private readonly ILogger<TutorProfileController> _logger;
 
     public TutorProfileController(
         IAmazonDynamoDB dynamoDb,
         IOptions<DynamoDbOptions> dynamoDbOptions,
         ISessionResolver sessionResolver,
+        ITutorPricingRepository tutorPricingRepository,
         ILogger<TutorProfileController> logger)
     {
         _dynamoDb = dynamoDb;
         _dynamoDbOptions = dynamoDbOptions.Value;
         _sessionResolver = sessionResolver;
+        _tutorPricingRepository = tutorPricingRepository;
         _logger = logger;
     }
 
@@ -154,8 +159,48 @@ public sealed class TutorProfileController : ControllerBase
             now,
             cancellationToken);
 
+        await EnsureDefaultPricingAsync(session.UserId, subjects, cancellationToken);
+
         var item = await GetProfileItemAsync(session.UserId, cancellationToken);
         return Ok(ToResponse(session.UserId, session.Email, item));
+    }
+
+    private async Task EnsureDefaultPricingAsync(
+        string tutorUserId,
+        IReadOnlyList<TutorSubject> subjects,
+        CancellationToken cancellationToken)
+    {
+        foreach (var subject in subjects)
+        {
+            var existing = await _tutorPricingRepository.GetAsync(
+                tutorUserId,
+                subject.SubjectId,
+                subject.Level,
+                "ONE_ON_ONE",
+                60,
+                cancellationToken);
+
+            if (existing is not null)
+            {
+                continue;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            await _tutorPricingRepository.UpsertAsync(new TutorSubjectPricing(
+                PricingId: Guid.NewGuid().ToString("N"),
+                TutorId: tutorUserId,
+                SubjectId: subject.SubjectId,
+                SubjectName: subject.Name,
+                YearLevel: subject.Level,
+                SessionType: "ONE_ON_ONE",
+                DurationMinutes: 60,
+                StudentTokenPrice: 50,
+                TutorPayoutTokens: 40,
+                PlatformFeeTokens: 10,
+                IsActive: true,
+                CreatedAtUtc: now,
+                UpdatedAtUtc: now), cancellationToken);
+        }
     }
 
     private async Task UpsertSchedulingAvailabilityAsync(
