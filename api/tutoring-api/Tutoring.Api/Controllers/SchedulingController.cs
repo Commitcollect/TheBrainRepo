@@ -5,8 +5,10 @@ using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using TutoringApi.Configuration;
+using TutoringApi.Contracts.Tokens;
 using TutoringApi.Helpers;
 using TutoringApi.Services;
+using TutoringApi.Services.Tokens;
 
 namespace TutoringApi.Controllers;
 
@@ -20,17 +22,20 @@ public sealed class SchedulingController : ControllerBase
     private readonly IAmazonDynamoDB _dynamoDb;
     private readonly DynamoDbOptions _dynamoDbOptions;
     private readonly ISessionResolver _sessionResolver;
+    private readonly IBookingTokenService _bookingTokenService;
     private readonly ILogger<SchedulingController> _logger;
 
     public SchedulingController(
         IAmazonDynamoDB dynamoDb,
         IOptions<DynamoDbOptions> dynamoDbOptions,
         ISessionResolver sessionResolver,
+        IBookingTokenService bookingTokenService,
         ILogger<SchedulingController> logger)
     {
         _dynamoDb = dynamoDb;
         _dynamoDbOptions = dynamoDbOptions.Value;
         _sessionResolver = sessionResolver;
+        _bookingTokenService = bookingTokenService;
         _logger = logger;
     }
 
@@ -159,6 +164,9 @@ public sealed class SchedulingController : ControllerBase
 
         var startAtUtc = request.StartAtUtc.ToUniversalTime();
         var duration = request.DurationMinutes.GetValueOrDefault(DefaultSlotMinutes);
+        var sessionType = string.IsNullOrWhiteSpace(request.SessionType)
+            ? "ONE_ON_ONE"
+            : request.SessionType.Trim().ToUpperInvariant();
         if (duration is < 15 or > 180)
         {
             return BadRequest("durationMinutes must be between 15 and 180.");
@@ -175,6 +183,7 @@ public sealed class SchedulingController : ControllerBase
             request.SubjectId.Trim(),
             request.SubjectName?.Trim(),
             request.Level.Trim().ToUpperInvariant(),
+            sessionType,
             startAtUtc,
             duration,
             cancellationToken);
@@ -255,12 +264,121 @@ public sealed class SchedulingController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPost("api/admin/bookings/{bookingId}/complete")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> CompleteBooking(
+        [FromRoute] string bookingId,
+        CancellationToken cancellationToken)
+    {
+        var session = await _sessionResolver.ResolveAsync(HttpContext, cancellationToken);
+        if (session is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!string.Equals(session.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
+        {
+            return Forbid();
+        }
+
+        var bookingItem = await FindBookingByIdAsync(bookingId, cancellationToken);
+        if (bookingItem is null)
+        {
+            return NotFound("Booking not found.");
+        }
+
+        if (string.Equals(ReadString(bookingItem, "status"), "COMPLETED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ReadString(bookingItem, "tokenStatus"), "CAPTURED", StringComparison.OrdinalIgnoreCase))
+        {
+            return Ok(new CompleteBookingResponse(
+                bookingId,
+                "COMPLETED",
+                ReadInt(bookingItem, "studentTokenPrice"),
+                ReadInt(bookingItem, "tutorPayoutTokens"),
+                ReadInt(bookingItem, "platformFeeTokens")));
+        }
+
+        if (!string.Equals(ReadString(bookingItem, "tokenStatus"), "HELD", StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict("Booking cannot be completed because tokens are not held.");
+        }
+
+        var tableName = ResolveSchedulingTableName();
+        var now = DateTimeUtc.NowUnixSeconds();
+        var captureLedgerEntryId = Guid.NewGuid().ToString("N");
+        var earningEntryId = Guid.NewGuid().ToString("N");
+        var tutorPk = BuildTutorPk(ReadString(bookingItem, "tutorUserId") ?? string.Empty);
+        var studentPk = BuildStudentPk(ReadString(bookingItem, "studentUserId") ?? string.Empty);
+        var bookingSk = ReadString(bookingItem, "SK") ?? BuildBookingSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty, bookingId);
+
+        var transactItems = BuildBookingStateUpdateWrites(tableName, tutorPk, studentPk, bookingSk, "COMPLETED", "CAPTURED", captureLedgerEntryId, null, earningEntryId, now);
+        transactItems.AddRange(_bookingTokenService.BuildCaptureWrites(bookingItem, captureLedgerEntryId, earningEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+
+        await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = transactItems }, cancellationToken);
+
+        return Ok(new CompleteBookingResponse(
+            bookingId,
+            "COMPLETED",
+            ReadInt(bookingItem, "studentTokenPrice"),
+            ReadInt(bookingItem, "tutorPayoutTokens"),
+            ReadInt(bookingItem, "platformFeeTokens")));
+    }
+
+    [HttpPost("api/bookings/{bookingId}/cancel")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> CancelBooking(
+        [FromRoute] string bookingId,
+        CancellationToken cancellationToken)
+    {
+        var session = await _sessionResolver.ResolveAsync(HttpContext, cancellationToken);
+        if (session is null)
+        {
+            return Unauthorized();
+        }
+
+        var bookingItem = await FindStudentBookingAsync(session.UserId, bookingId, cancellationToken);
+        if (bookingItem is null)
+        {
+            return NotFound("Booking not found.");
+        }
+
+        if (string.Equals(ReadString(bookingItem, "status"), "CANCELLED", StringComparison.OrdinalIgnoreCase))
+        {
+            var tokenStatus = ReadString(bookingItem, "tokenStatus") ?? string.Empty;
+            var returned = string.Equals(tokenStatus, "RELEASED", StringComparison.OrdinalIgnoreCase) ? ReadInt(bookingItem, "studentTokenPrice") : 0;
+            return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", tokenStatus, returned));
+        }
+
+        if (string.Equals(ReadString(bookingItem, "status"), "COMPLETED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ReadString(bookingItem, "tokenStatus"), "CAPTURED", StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict("Completed bookings require a manual refund/reversal workflow.");
+        }
+
+        var tableName = ResolveSchedulingTableName();
+        var now = DateTimeUtc.NowUnixSeconds();
+        var releaseLedgerEntryId = Guid.NewGuid().ToString("N");
+        var tutorPk = BuildTutorPk(ReadString(bookingItem, "tutorUserId") ?? string.Empty);
+        var studentPk = BuildStudentPk(session.UserId);
+        var bookingSk = ReadString(bookingItem, "SK") ?? BuildBookingSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty, bookingId);
+        var slotSk = BuildSlotSk(ReadString(bookingItem, "startAtUtc") ?? string.Empty);
+
+        var transactItems = BuildBookingStateUpdateWrites(tableName, tutorPk, studentPk, bookingSk, "CANCELLED", "RELEASED", null, releaseLedgerEntryId, null, now);
+        transactItems.Add(new TransactWriteItem { Delete = new Delete { TableName = tableName, Key = BuildKey(tutorPk, slotSk) } });
+        transactItems.AddRange(_bookingTokenService.BuildReleaseWrites(bookingItem, releaseLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+
+        await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = transactItems }, cancellationToken);
+
+        return Ok(new CancelBookingTokenResponse(bookingId, "CANCELLED", "RELEASED", ReadInt(bookingItem, "studentTokenPrice")));
+    }
+
     private async Task<BookingResponse?> TryCreateBookingAsync(
         SessionRecord session,
         string tutorUserId,
         string subjectId,
         string? subjectName,
         string level,
+        string sessionType,
         DateTimeOffset startAtUtc,
         int durationMinutes,
         CancellationToken cancellationToken)
@@ -278,7 +396,9 @@ public sealed class SchedulingController : ControllerBase
         var startIso = ToUtcIso(startAtUtc);
         var endIso = ToUtcIso(endAtUtc);
         var studentUserId = session.UserId;
-        var status = "PENDING";
+        var status = "TOKEN_HELD";
+        var pricing = await _bookingTokenService.RequireActivePricingAsync(tutorUserId, subjectId, level, sessionType, durationMinutes, cancellationToken);
+        var holdLedgerEntryId = Guid.NewGuid().ToString("N");
 
         var attributes = new Dictionary<string, AttributeValue>
         {
@@ -288,6 +408,7 @@ public sealed class SchedulingController : ControllerBase
             ["tutorUserId"] = new() { S = tutorUserId },
             ["subjectId"] = new() { S = subjectId },
             ["level"] = new() { S = level },
+            ["sessionType"] = new() { S = sessionType },
             ["startAtUtc"] = new() { S = startIso },
             ["endAtUtc"] = new() { S = endIso },
             ["durationMinutes"] = new() { N = durationMinutes.ToString(CultureInfo.InvariantCulture) },
@@ -295,6 +416,11 @@ public sealed class SchedulingController : ControllerBase
             ["createdAtUtc"] = new() { N = now.ToString(CultureInfo.InvariantCulture) },
             ["createdAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) }
         };
+
+        foreach (var pair in _bookingTokenService.BuildPricingSnapshotAttributes(pricing, holdLedgerEntryId))
+        {
+            attributes[pair.Key] = pair.Value;
+        }
 
         if (!string.IsNullOrWhiteSpace(session.Email))
         {
@@ -336,36 +462,39 @@ public sealed class SchedulingController : ControllerBase
 
         try
         {
+            var transactItems = new List<TransactWriteItem>
+            {
+                new()
+                {
+                    Put = new Put
+                    {
+                        TableName = tableName,
+                        Item = slotLock,
+                        ConditionExpression = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+                    }
+                },
+                new()
+                {
+                    Put = new Put
+                    {
+                        TableName = tableName,
+                        Item = tutorBooking
+                    }
+                },
+                new()
+                {
+                    Put = new Put
+                    {
+                        TableName = tableName,
+                        Item = studentBooking
+                    }
+                }
+            };
+            transactItems.AddRange(_bookingTokenService.BuildHoldWrites(studentUserId, tutorUserId, bookingId, pricing, holdLedgerEntryId, DateTimeOffset.FromUnixTimeSeconds(now)));
+
             await _dynamoDb.TransactWriteItemsAsync(new TransactWriteItemsRequest
             {
-                TransactItems =
-                [
-                    new TransactWriteItem
-                    {
-                        Put = new Put
-                        {
-                            TableName = tableName,
-                            Item = slotLock,
-                            ConditionExpression = "attribute_not_exists(PK) AND attribute_not_exists(SK)"
-                        }
-                    },
-                    new TransactWriteItem
-                    {
-                        Put = new Put
-                        {
-                            TableName = tableName,
-                            Item = tutorBooking
-                        }
-                    },
-                    new TransactWriteItem
-                    {
-                        Put = new Put
-                        {
-                            TableName = tableName,
-                            Item = studentBooking
-                        }
-                    }
-                ]
+                TransactItems = transactItems
             }, cancellationToken);
         }
         catch (TransactionCanceledException)
@@ -374,6 +503,111 @@ public sealed class SchedulingController : ControllerBase
         }
 
         return ToBookingResponse(tutorBooking);
+    }
+
+    private async Task<Dictionary<string, AttributeValue>?> FindBookingByIdAsync(
+        string bookingId,
+        CancellationToken cancellationToken)
+    {
+        var tableName = ResolveSchedulingTableName();
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            _logger.LogError("Cannot find booking because DynamoDb:SchedulingTableName is missing.");
+            return null;
+        }
+
+        var response = await _dynamoDb.ScanAsync(new ScanRequest
+        {
+            TableName = tableName,
+            Limit = 50,
+            FilterExpression = "entityType = :entityType AND bookingId = :bookingId",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                [":entityType"] = new() { S = "Booking" },
+                [":bookingId"] = new() { S = bookingId }
+            }
+        }, cancellationToken);
+
+        return response.Items.FirstOrDefault();
+    }
+
+    private async Task<Dictionary<string, AttributeValue>?> FindStudentBookingAsync(
+        string studentUserId,
+        string bookingId,
+        CancellationToken cancellationToken)
+    {
+        var bookings = await QueryBookingItemsAsync(BuildStudentPk(studentUserId), cancellationToken);
+        return bookings.FirstOrDefault(item =>
+            string.Equals(ReadString(item, "bookingId"), bookingId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static List<TransactWriteItem> BuildBookingStateUpdateWrites(
+        string tableName,
+        string tutorPk,
+        string studentPk,
+        string bookingSk,
+        string status,
+        string tokenStatus,
+        string? captureLedgerEntryId,
+        string? releaseLedgerEntryId,
+        string? earningEntryId,
+        long now)
+    {
+        var updateExpression = "SET #status = :status, tokenStatus = :tokenStatus, updatedAtUtc = :updatedAtUtc, updatedAtUtcIso = :updatedAtUtcIso";
+        var values = new Dictionary<string, AttributeValue>
+        {
+            [":status"] = new() { S = status },
+            [":tokenStatus"] = new() { S = tokenStatus },
+            [":updatedAtUtc"] = new() { N = now.ToString(CultureInfo.InvariantCulture) },
+            [":updatedAtUtcIso"] = new() { S = DateTimeUtc.ToIsoUtc(now) },
+            [":held"] = new() { S = "HELD" }
+        };
+
+        if (!string.IsNullOrWhiteSpace(captureLedgerEntryId))
+        {
+            updateExpression += ", tokenCaptureLedgerEntryId = :captureLedgerEntryId";
+            values[":captureLedgerEntryId"] = new AttributeValue { S = captureLedgerEntryId };
+        }
+
+        if (!string.IsNullOrWhiteSpace(releaseLedgerEntryId))
+        {
+            updateExpression += ", tokenReleaseLedgerEntryId = :releaseLedgerEntryId";
+            values[":releaseLedgerEntryId"] = new AttributeValue { S = releaseLedgerEntryId };
+        }
+
+        if (!string.IsNullOrWhiteSpace(earningEntryId))
+        {
+            updateExpression += ", tutorEarningEntryId = :earningEntryId";
+            values[":earningEntryId"] = new AttributeValue { S = earningEntryId };
+        }
+
+        return
+        [
+            new TransactWriteItem
+            {
+                Update = new Update
+                {
+                    TableName = tableName,
+                    Key = BuildKey(tutorPk, bookingSk),
+                    UpdateExpression = updateExpression,
+                    ConditionExpression = "tokenStatus = :held",
+                    ExpressionAttributeNames = new Dictionary<string, string> { ["#status"] = "status" },
+                    ExpressionAttributeValues = values
+                }
+            },
+            new TransactWriteItem
+            {
+                Update = new Update
+                {
+                    TableName = tableName,
+                    Key = BuildKey(studentPk, bookingSk),
+                    UpdateExpression = updateExpression,
+                    ConditionExpression = "tokenStatus = :held",
+                    ExpressionAttributeNames = new Dictionary<string, string> { ["#status"] = "status" },
+                    ExpressionAttributeValues = values
+                }
+            }
+        ];
     }
 
     private async Task<Dictionary<string, AttributeValue>?> FindTutorBookingAsync(
@@ -758,10 +992,16 @@ public sealed class SchedulingController : ControllerBase
             SubjectId: ReadString(item, "subjectId") ?? string.Empty,
             SubjectName: ReadString(item, "subjectName"),
             Level: ReadString(item, "level") ?? string.Empty,
+            SessionType: ReadString(item, "sessionType"),
             StartAtUtc: DateTimeOffset.Parse(ReadString(item, "startAtUtc") ?? DateTimeOffset.MinValue.ToString("O"), CultureInfo.InvariantCulture),
             EndAtUtc: DateTimeOffset.Parse(ReadString(item, "endAtUtc") ?? DateTimeOffset.MinValue.ToString("O"), CultureInfo.InvariantCulture),
             DurationMinutes: ReadInt(item, "durationMinutes"),
             Status: ReadString(item, "status") ?? string.Empty,
+            TokenStatus: ReadString(item, "tokenStatus"),
+            StudentTokenPrice: ReadInt(item, "studentTokenPrice"),
+            TutorPayoutTokens: ReadInt(item, "tutorPayoutTokens"),
+            PlatformFeeTokens: ReadInt(item, "platformFeeTokens"),
+            PricingId: ReadString(item, "pricingId"),
             StudentEmail: ReadString(item, "studentEmail"),
             StudentDisplayName: ReadString(item, "studentDisplayName"));
     }
@@ -904,6 +1144,9 @@ public sealed class SchedulingController : ControllerBase
         [JsonPropertyName("level")]
         public string? Level { get; init; }
 
+        [JsonPropertyName("sessionType")]
+        public string? SessionType { get; init; }
+
         [JsonPropertyName("startAtUtc")]
         public DateTimeOffset StartAtUtc { get; init; }
 
@@ -949,10 +1192,16 @@ public sealed class SchedulingController : ControllerBase
         string SubjectId,
         string? SubjectName,
         string Level,
+        string? SessionType,
         DateTimeOffset StartAtUtc,
         DateTimeOffset EndAtUtc,
         int DurationMinutes,
         string Status,
+        string? TokenStatus,
+        int StudentTokenPrice,
+        int TutorPayoutTokens,
+        int PlatformFeeTokens,
+        string? PricingId,
         string? StudentEmail,
         string? StudentDisplayName);
 

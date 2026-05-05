@@ -13,4 +13,16 @@ public sealed class DynamoDbOptions
     public string? ComplianceTableName { get; init; }
     public string? FinanceTableName { get; init; }
     public string? WalletTableName { get; init; }
+    public string? TokenLedgerTableName { get; init; }
+    public string? TutorPricingTableName { get; init; }
+    public string? TutorEarningsLedgerTableName { get; init; }
+    public string? BookingsTableName { get; init; }
+
+    public string ResolvedBookingsTableName => !string.IsNullOrWhiteSpace(BookingsTableName)
+        ? BookingsTableName
+        : SchedulingTableName ?? string.Empty;
+
+    public string ResolvedTutorEarningsLedgerTableName => !string.IsNullOrWhiteSpace(TutorEarningsLedgerTableName)
+        ? TutorEarningsLedgerTableName
+        : TokenLedgerTableName ?? string.Empty;
 }

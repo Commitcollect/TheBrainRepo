@@ -1,7 +1,9 @@
 using Amazon.DynamoDBv2;
 using Amazon.Lambda.AspNetCoreServer.Hosting;
 using TutoringApi.Configuration;
+using TutoringApi.Repositories;
 using TutoringApi.Services;
+using TutoringApi.Services.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +20,12 @@ builder.Services
         "DynamoDb__TutorsTableName is required.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.SchedulingTableName),
         "DynamoDb__SchedulingTableName is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.TokenLedgerTableName),
+        "DynamoDb__TokenLedgerTableName is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.TutorPricingTableName),
+        "DynamoDb__TutorPricingTableName is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.ResolvedBookingsTableName),
+        "DynamoDb__BookingsTableName or DynamoDb__SchedulingTableName is required.")
     .ValidateOnStart();
 
 builder.Services
@@ -54,6 +62,11 @@ builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
 builder.Services.AddSingleton<IAmazonDynamoDB>(_ => new AmazonDynamoDBClient());
 builder.Services.AddScoped<ISessionResolver, DynamoSessionResolver>();
+builder.Services.AddScoped<ITokenLedgerRepository, DynamoTokenLedgerRepository>();
+builder.Services.AddScoped<ITutorPricingRepository, DynamoTutorPricingRepository>();
+builder.Services.AddScoped<IBookingTokenService, BookingTokenService>();
+builder.Services.AddScoped<ITokenBalanceService, TokenBalanceService>();
+builder.Services.AddScoped<ITutorEarningsService, TutorEarningsService>();
 
 builder.Services.AddCors(options =>
 {
