@@ -72,7 +72,7 @@ public sealed class BookingTokenService : IBookingTokenService
     {
         var holdEntry = new TokenLedgerEntry(holdLedgerEntryId, studentId, tutorId, bookingId, TokenEntryTypes.BookingHold,
             -pricing.StudentTokenPrice, TokenLedgerStatuses.Held, $"Token hold for booking {bookingId}",
-            $"booking-hold:{bookingId}", now, studentId);
+            $"booking-hold:{bookingId}", now, studentId, BuildContext(pricing));
 
         return
         [
@@ -117,7 +117,7 @@ public sealed class BookingTokenService : IBookingTokenService
         var platformFeeTokens = ReadInt(bookingItem, "platformFeeTokens");
 
         var captureEntry = new TokenLedgerEntry(captureLedgerEntryId, studentId, tutorId, bookingId, TokenEntryTypes.BookingCapture, 0,
-            TokenLedgerStatuses.Captured, $"Token capture for completed booking {bookingId}", $"booking-complete:{bookingId}", now, studentId);
+            TokenLedgerStatuses.Captured, $"Token capture for completed booking {bookingId}", $"booking-complete:{bookingId}", now, studentId, BuildContext(bookingItem));
         var earningEntry = new TutorEarningsLedgerEntry(earningEntryId, tutorId, studentId, bookingId, EarningEntryTypes.SessionEarned,
             tutorPayoutTokens, PayoutRateCentsPerToken, tutorPayoutTokens * PayoutRateCentsPerToken, "AUD", EarningStatuses.Payable,
             $"booking-complete:{bookingId}", now);
@@ -153,7 +153,7 @@ public sealed class BookingTokenService : IBookingTokenService
         var studentTokenPrice = ReadInt(bookingItem, "studentTokenPrice");
         var releaseEntry = new TokenLedgerEntry(releaseLedgerEntryId, studentId, tutorId, bookingId, TokenEntryTypes.BookingCancelRelease,
             studentTokenPrice, TokenLedgerStatuses.Released, $"Token release for cancelled booking {bookingId}",
-            $"booking-cancel:{bookingId}", now, studentId);
+            $"booking-cancel:{bookingId}", now, studentId, BuildContext(bookingItem));
 
         return
         [
@@ -195,4 +195,35 @@ public sealed class BookingTokenService : IBookingTokenService
     private static AttributeValue N(int value) => new() { N = value.ToString(CultureInfo.InvariantCulture) };
     private static string? ReadString(IReadOnlyDictionary<string, AttributeValue> item, string name) => item.TryGetValue(name, out var value) ? value.S : null;
     private static int ReadInt(IReadOnlyDictionary<string, AttributeValue> item, string name) => item.TryGetValue(name, out var value) && int.TryParse(value.N, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+    private static IReadOnlyDictionary<string, string> BuildContext(TutorSubjectPricing pricing) => new Dictionary<string, string>
+    {
+        ["pricingId"] = pricing.PricingId,
+        ["subjectId"] = pricing.SubjectId,
+        ["subjectName"] = pricing.SubjectName,
+        ["yearLevel"] = pricing.YearLevel,
+        ["sessionType"] = pricing.SessionType,
+        ["durationMinutes"] = pricing.DurationMinutes.ToString(CultureInfo.InvariantCulture),
+        ["studentTokenPrice"] = pricing.StudentTokenPrice.ToString(CultureInfo.InvariantCulture),
+        ["tutorPayoutTokens"] = pricing.TutorPayoutTokens.ToString(CultureInfo.InvariantCulture),
+        ["platformFeeTokens"] = pricing.PlatformFeeTokens.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static IReadOnlyDictionary<string, string> BuildContext(IReadOnlyDictionary<string, AttributeValue> bookingItem)
+    {
+        var snapshot = bookingItem.TryGetValue("pricingSnapshot", out var snapshotAttribute) ? snapshotAttribute.M : null;
+        return new Dictionary<string, string>
+        {
+            ["pricingId"] = ReadString(bookingItem, "pricingId") ?? ReadOptionalString(snapshot, "pricingId") ?? string.Empty,
+            ["subjectId"] = ReadString(bookingItem, "subjectId") ?? ReadOptionalString(snapshot, "subjectId") ?? string.Empty,
+            ["subjectName"] = ReadString(bookingItem, "subjectName") ?? ReadOptionalString(snapshot, "subjectName") ?? string.Empty,
+            ["yearLevel"] = ReadString(bookingItem, "level") ?? ReadOptionalString(snapshot, "yearLevel") ?? string.Empty,
+            ["sessionType"] = ReadString(bookingItem, "sessionType") ?? ReadOptionalString(snapshot, "sessionType") ?? string.Empty,
+            ["durationMinutes"] = ReadInt(bookingItem, "durationMinutes").ToString(CultureInfo.InvariantCulture),
+            ["studentTokenPrice"] = ReadInt(bookingItem, "studentTokenPrice").ToString(CultureInfo.InvariantCulture),
+            ["tutorPayoutTokens"] = ReadInt(bookingItem, "tutorPayoutTokens").ToString(CultureInfo.InvariantCulture),
+            ["platformFeeTokens"] = ReadInt(bookingItem, "platformFeeTokens").ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static string? ReadOptionalString(IReadOnlyDictionary<string, AttributeValue>? item, string name) => item is not null && item.TryGetValue(name, out var value) ? value.S : null;
 }

@@ -138,6 +138,16 @@ public sealed class DynamoTokenLedgerRepository : ITokenLedgerRepository
         AddOptional(item, "bookingId", entry.BookingId);
         AddOptional(item, "idempotencyKey", entry.IdempotencyKey);
         AddOptional(item, "createdByUserId", entry.CreatedByUserId);
+        if (entry.Context is { Count: > 0 })
+        {
+            item["context"] = new AttributeValue
+            {
+                M = entry.Context
+                    .Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
+                    .ToDictionary(pair => pair.Key, pair => S(pair.Value))
+            };
+        }
+
         return item;
     }
 
@@ -184,7 +194,8 @@ public sealed class DynamoTokenLedgerRepository : ITokenLedgerRepository
         ReadString(item, "description") ?? string.Empty,
         ReadString(item, "idempotencyKey"),
         ReadDate(item, "createdAtUtc"),
-        ReadString(item, "createdByUserId"));
+        ReadString(item, "createdByUserId"),
+        ReadStringMap(item, "context"));
 
     private static TutorEarningsLedgerEntry EarningFromItem(IReadOnlyDictionary<string, AttributeValue> item) => new(
         ReadString(item, "earningEntryId") ?? string.Empty,
@@ -226,4 +237,15 @@ public sealed class DynamoTokenLedgerRepository : ITokenLedgerRepository
     private static string? ReadString(IReadOnlyDictionary<string, AttributeValue> item, string name) => item.TryGetValue(name, out var value) ? value.S : null;
     private static int ReadInt(IReadOnlyDictionary<string, AttributeValue> item, string name) => item.TryGetValue(name, out var value) && int.TryParse(value.N, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
     private static DateTimeOffset ReadDate(IReadOnlyDictionary<string, AttributeValue> item, string name) => DateTimeOffset.Parse(ReadString(item, name) ?? DateTimeOffset.UnixEpoch.ToString("O"), CultureInfo.InvariantCulture);
+    private static IReadOnlyDictionary<string, string>? ReadStringMap(IReadOnlyDictionary<string, AttributeValue> item, string name)
+    {
+        if (!item.TryGetValue(name, out var value) || value.M is null || value.M.Count == 0)
+        {
+            return null;
+        }
+
+        return value.M
+            .Where(pair => !string.IsNullOrWhiteSpace(pair.Value.S))
+            .ToDictionary(pair => pair.Key, pair => pair.Value.S);
+    }
 }

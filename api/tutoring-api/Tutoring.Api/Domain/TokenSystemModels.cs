@@ -51,7 +51,8 @@ public sealed record TokenLedgerEntry(
     string Description,
     string? IdempotencyKey,
     DateTimeOffset CreatedAtUtc,
-    string? CreatedByUserId);
+    string? CreatedByUserId,
+    IReadOnlyDictionary<string, string>? Context = null);
 
 public sealed record StudentTokenSummary(
     string StudentId,
