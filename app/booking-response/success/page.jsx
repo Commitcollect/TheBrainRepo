@@ -1,11 +1,7 @@
-"use client";
-
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 
-export default function BookingResponseSuccessPage() {
-  const searchParams = useSearchParams();
-  const status = searchParams.get("status");
+export default function BookingResponseSuccessPage({ searchParams }) {
+  const status = searchParams?.status;
   const confirmed = status === "confirmed";
 
   return (

@@ -1,11 +1,7 @@
-"use client";
-
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 
-export default function BookingResponseErrorPage() {
-  const searchParams = useSearchParams();
-  const reason = searchParams.get("reason");
+export default function BookingResponseErrorPage({ searchParams }) {
+  const reason = searchParams?.reason;
 
   return (
     <main className="auth-shell">
