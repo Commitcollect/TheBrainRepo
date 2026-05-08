@@ -145,10 +145,12 @@ export default function BookTutorSlotPage() {
     try {
       const booking = await createBooking({
         tutorUserId,
+        serviceId,
         subjectId,
         subjectName: subject.name,
         level,
         startAtUtc: slot.startAtUtc,
+        endAtUtc: slot.endAtUtc,
         durationMinutes: service.durationMinutes || 60,
       });
 
