@@ -17,6 +17,7 @@ public sealed class DynamoDbOptions
     public string? TutorPricingTableName { get; init; }
     public string? TutorEarningsLedgerTableName { get; init; }
     public string? BookingsTableName { get; init; }
+    public string? EmailAuditTableName { get; init; }
 
     public string ResolvedBookingsTableName => !string.IsNullOrWhiteSpace(BookingsTableName)
         ? BookingsTableName
@@ -25,4 +26,8 @@ public sealed class DynamoDbOptions
     public string ResolvedTutorEarningsLedgerTableName => !string.IsNullOrWhiteSpace(TutorEarningsLedgerTableName)
         ? TutorEarningsLedgerTableName
         : TokenLedgerTableName ?? string.Empty;
+
+    public string ResolvedEmailAuditTableName => !string.IsNullOrWhiteSpace(EmailAuditTableName)
+        ? EmailAuditTableName
+        : ResolvedBookingsTableName;
 }

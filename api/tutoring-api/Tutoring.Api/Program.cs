@@ -55,6 +55,45 @@ builder.Services
 
 builder.Services.Configure<CognitoOptions>(builder.Configuration.GetSection(CognitoOptions.SectionName));
 builder.Services.Configure<FrontendAppOptions>(builder.Configuration.GetSection(FrontendAppOptions.SectionName));
+builder.Services
+    .AddOptions<BookingWorkflowOptions>()
+    .Bind(builder.Configuration.GetSection(BookingWorkflowOptions.SectionName))
+    .Validate(options => options.TutorResponseTokenTtlHours > 0,
+        "Booking__TutorResponseTokenTtlHours must be greater than zero.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<BackendApiOptions>()
+    .Bind(builder.Configuration.GetSection(BackendApiOptions.SectionName))
+    .Validate(options =>
+        !builder.Configuration.GetValue<bool>("Email:Enabled") || !string.IsNullOrWhiteSpace(options.BaseUrl),
+        "BackendApi__BaseUrl is required when Email__Enabled is true.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<EmailOptions>()
+    .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
+    .Validate(options =>
+        !options.Enabled ||
+        (!string.IsNullOrWhiteSpace(options.Provider) && !string.IsNullOrWhiteSpace(options.FromAddress)),
+        "Email__Provider and Email__FromAddress are required when Email__Enabled is true.")
+    .Validate(options =>
+        !options.Enabled || string.Equals(options.Provider, "SES", StringComparison.OrdinalIgnoreCase),
+        "Only Email__Provider=SES is currently supported when Email__Enabled is true.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<AwsSesOptions>()
+    .Bind(builder.Configuration.GetSection(AwsSesOptions.SectionName))
+    .Validate(options =>
+        !builder.Configuration.GetValue<bool>("Email:Enabled") || !string.IsNullOrWhiteSpace(options.Region),
+        "AwsSes__Region is required when Email__Enabled is true.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<GoogleCalendarOptions>()
+    .Bind(builder.Configuration.GetSection(GoogleCalendarOptions.SectionName))
+    .Validate(options =>
+        !options.Enabled ||
+        (!string.IsNullOrWhiteSpace(options.CalendarId) && !string.IsNullOrWhiteSpace(options.CredentialsSecretName)),
+        "GoogleCalendar__CalendarId and GoogleCalendar__CredentialsSecretName are required when GoogleCalendar__Enabled is true.")
+    .ValidateOnStart();
 
 builder.Services.AddControllers();
 builder.Services.AddHttpClient();
@@ -67,6 +106,11 @@ builder.Services.AddScoped<ITutorPricingRepository, DynamoTutorPricingRepository
 builder.Services.AddScoped<IBookingTokenService, BookingTokenService>();
 builder.Services.AddScoped<ITokenBalanceService, TokenBalanceService>();
 builder.Services.AddScoped<ITutorEarningsService, TutorEarningsService>();
+builder.Services.AddScoped<ITutoringBookingWorkflowRepository, TutoringBookingWorkflowRepository>();
+builder.Services.AddScoped<IUserProfileLookupRepository, UserProfileLookupRepository>();
+builder.Services.AddScoped<IBookingWorkflowEmailService, BookingWorkflowEmailService>();
+builder.Services.AddScoped<IBookingWorkflowCalendarService, BookingWorkflowCalendarService>();
+builder.Services.AddScoped<ITutoringRequestWorkflowService, TutoringRequestWorkflowService>();
 
 builder.Services.AddCors(options =>
 {
